@@ -37,14 +37,30 @@ label.f{display:block;font-size:13px;color:var(--mute);margin:12px 0 4px}
 <body>
 
 <style>
-header{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px max(3vw,14px);background:var(--blue);color:#fff}
-header h1{font-size:18px;margin:0 auto 0 0;letter-spacing:.02em}
+header{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px max(3vw,14px);background:#1f3fbf;color:#fff}
+header h1{font-size:18px;margin:0 10px 0 0;letter-spacing:.02em}
+header nav{display:flex;background:#0002;border-radius:10px;padding:3px;gap:2px;margin-right:auto}
+header nav a{color:white;text-decoration:none;border-radius:7px;padding:7px 14px;font-size:14px;font-weight:550}
+header nav a[aria-current]{background:white;color:#1f3fbf}
+header :focus-visible{outline-color:white}
+[hidden]{display:none!important}
+body.nai header>:is(#profileSel,#openHistory,#openApi,#openRules),body:not(.nai) #nAccess{display:none}
+@media(max-width:740px){
+  header{gap:8px}
+  header h1{font-size:16px;flex:auto;margin:0}
+  header nav{margin:0}
+  header nav a{padding:7px 10px}
+  header #profileSel{flex:1 1 calc(100% - 200px);min-width:100px;font-size:14px;padding:4px}
+  header .btn{padding:0 9px;font-size:14px}
+}
 header select{width:auto;min-width:150px;background:#fff;color:#121316;border:0}
 header .btn{background:transparent;border-color:rgba(255,255,255,.5);color:#fff}
 header .btn:hover{border-color:#fff}
 </style>
 <header>
   <h1>提示词分析器</h1>
+  <nav aria-label="工作区"><a id="tabAnalyze" href="#analyze" aria-current="page">分析</a><a id="tabNai" href="#nai">NAI 生图</a></nav>
+  <button class="btn" id="nAccess">生图 API</button>
   <select id="profileSel" aria-label="规则"></select>
   <button class="btn" id="openRules">规则库</button>
   <button class="btn" id="openHistory">历史</button>
@@ -73,7 +89,7 @@ main{display:grid;grid-template-columns:minmax(0,420px) minmax(0,1fr);gap:18px;p
 #status{font-size:13px;margin-top:8px;min-height:20px}
 #status.err{color:var(--warn)}
 </style>
-<main>
+<main id="analyzer">
 <section class="card" aria-label="输入">
   <div class="seg" id="modeSeg"></div>
   <div id="convertRow" hidden>
@@ -97,6 +113,7 @@ main{display:grid;grid-template-columns:minmax(0,420px) minmax(0,1fr);gap:18px;p
 
   <div class="runrow">
     <button class="btn pri" id="runBtn">开始分析</button>
+    <button class="btn" id="sendInput" title="把输入框中的文字带到 NAI，不会立即生成">送到生图</button>
   </div>
   <div id="status" role="status"></div>
 </section>
@@ -122,9 +139,252 @@ details.think pre{white-space:pre-wrap;font-size:12px}
 details.raw pre{white-space:pre-wrap;font-size:12px}
 </style>
 <section class="card" id="result" aria-live="polite">
-  <div class="empty">分析结果会显示在这里。<br>先在右上角「API」里填好 Key，再选规则和分类。</div>
+  <div class="empty">分析结果会显示在这里。<br>先在右上角「API」里填好分析用的 Key，再选规则和分类。<br>只想画图？<a href="#nai" style="color:var(--blue)">直接进入 NAI 生图</a>，无需分析用的 Key。</div>
 </section>
 </main>
+<style>
+#studio{grid-template-columns:minmax(0,462px) minmax(0,1fr);align-items:start;gap:16px}
+#studio button:disabled,#studio :disabled{opacity:.55;cursor:default}
+.btn.pri,#studio .btn.pri,#sendResult{background:#2042c5;color:white;border-color:#2042c5}
+#studio .btn.pri:hover,#sendResult:hover{background:#1534a4}
+#studio select,#studio input[type=number],#studio textarea,dialog select,dialog input{background:var(--bg);border-radius:8px}
+#studio input[type=number]{min-height:40px;border:1px solid var(--line);padding:8px 10px;font-size:16px;width:100%}
+#studio input:disabled,#studio select:disabled{color:var(--mute)}
+#studio .mono{font-size:14px}
+.nBar,.nLine{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.nBar{justify-content:space-between}
+.nBar h2,#studio h3,#studio p,dialog h2{margin:0}
+.nBar h2,dialog h2{font-size:16px}
+#studio h3{font-size:14px;font-weight:600}
+#studio .nSmall,.nSmall{color:var(--mute);font-size:13px;line-height:1.6}
+.nButton{color:var(--blue);padding:5px 0;font-size:13px;background:none;border:none;min-height:32px}
+.nButton:hover{text-decoration:underline}
+.nIcon{display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.nIcon svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.nGroup{border-top:1px solid var(--line);padding-top:13px;margin-top:14px}
+.nTwo,.nThree,.nSize{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.nThree{grid-template-columns:1fr 1fr 1fr}
+.nSize{grid-template-columns:1.5fr 1fr 1fr}
+#studio span.f{display:block;font-size:13px;color:var(--mute)}
+#studio label.f,#studio span.f{margin:8px 0 4px}
+#nBase,#nNeg{display:block;margin-top:6px}
+#nChars details{margin:9px 0;padding:7px 10px;background:var(--bg);border-radius:8px}
+#nChars summary{font-size:14px}
+#nChars textarea{background:var(--panel)}
+#nChars .nPos{margin-top:6px}
+#studio summary{cursor:pointer;font-weight:550;line-height:2.2}
+#studio details summary::marker{color:var(--mute)}
+#nAdvanced{font-size:14px;margin:10px 0 0}
+#nAdvanced summary span{float:right;font-weight:400;line-height:2.4}
+#nRun{flex:1;min-height:46px;gap:8px;font-size:16px}
+#nStatus,#nImportStatus{margin-top:7px;font-size:13px;overflow-wrap:anywhere;white-space:pre-line}
+#studio .err,dialog .err{color:var(--warn)}
+#nStage{position:sticky;top:14px;display:grid;gap:14px}
+#nStageArea{position:relative;min-height:clamp(360px,61vh,780px);display:grid;place-items:center;border-radius:9px;background:radial-gradient(var(--line) .85px,transparent .9px) center/17px 17px,var(--bg);border:1px solid var(--line);overflow:hidden}
+#nStageArea.over{outline:2px dashed var(--blue);outline-offset:-4px}
+#nStageArea:has(#nPicture:not([hidden])){background:repeating-conic-gradient(var(--bg) 0 25%,var(--panel) 0 50%) 0/22px 22px}
+#nPicture{max-width:100%;max-height:calc(100dvh - 270px);object-fit:contain;cursor:zoom-in}
+#nEmpty{display:grid;place-items:center;text-align:center;gap:7px;padding:24px 12px}
+#nEmpty strong{font-size:17px}
+#nEmpty .btn{margin-top:8px}
+#nEmpty>svg{width:112px;color:var(--blue);margin-bottom:9px}
+#nWaiting{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:12px;background:color-mix(in srgb,var(--panel) 85%,transparent);font-size:14px}
+#nWaiting::before{content:"";width:29px;height:29px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--blue);animation:nSpin 1s linear infinite}
+@keyframes nSpin{to{transform:rotate(360deg)}}
+#nStrip{display:flex;gap:8px;overflow:auto;margin-top:8px}
+#nStrip button{flex:0 0 56px;padding:2px;border:2px solid transparent;background:transparent;border-radius:8px}
+#nStrip button[aria-pressed=true]{border-color:var(--blue)}
+#nStrip img{width:48px;height:56px;object-fit:cover;display:block;border-radius:5px}
+#nDownload{display:inline-flex;align-items:center;text-decoration:none;color:var(--ink)}
+#nReview{margin-top:10px;font-size:13px}
+#nReview pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:230px;overflow:auto;padding:12px;background:var(--bg);border-radius:8px}
+#nStatus:empty,#nImportStatus:empty{display:none}
+#nSeedBox{display:flex;gap:5px}
+#nSeedBox input{appearance:textfield}
+#nSeedBox input::-webkit-inner-spin-button{appearance:none}
+#nSeedBox .btn{padding:0 9px}
+#nTools{margin-bottom:8px}
+#nTools .nLine{gap:12px}
+#nTools .btn{font-weight:500}
+#nDims{font-size:12px;font-variant-numeric:tabular-nums;color:var(--blue);background:var(--blue-soft);padding:4px 9px;border-radius:6px}
+#nPromptTabs button{font-size:14px;padding:6px 1px;background:none;border:none;border-bottom:2px solid transparent;color:var(--mute)}
+#nPromptTabs button[aria-pressed=true]{color:var(--blue);border-color:var(--blue);font-weight:600}
+#nPromptTabs{gap:18px}
+#nEffortInfo{margin-top:6px}
+dialog.nModal{width:min(calc(100% - 28px),440px);border:1px solid var(--line);color:var(--ink);background:var(--panel);padding:20px;border-radius:15px;box-shadow:0 12px 48px #0002}
+dialog.nModal::backdrop,#nZoom::backdrop{background:#0008}
+dialog.nModal p{margin:12px 0;overflow-wrap:anywhere}
+dialog.nModal a{color:var(--blue)}
+dialog.nModal .nActions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:18px}
+dialog.nModal label.check{margin-top:8px}
+#nZoom{padding:0;background:transparent;border:0;max-width:100vw;max-height:100dvh;cursor:zoom-out}
+#nZoom img{display:block;max-width:100vw;max-height:100dvh}
+@media(max-width:860px){
+  #studio{grid-template-columns:1fr;padding:12px;gap:12px}
+  #studio .card{padding:14px}
+  #nStage{position:static}
+  #nStageArea{min-height:310px}
+  #nPicture{max-height:72dvh}
+  #studio .mono{font-size:16px}
+  #studio select,#studio input[type=number]{padding:7px 6px}
+  #studio .nTwo,#studio .nThree,#studio .nSize{gap:7px}
+  #nStageHead{gap:4px}
+}
+@media(max-width:500px){
+  header{gap:7px}
+  body.nai header h1{font-size:15px}
+  #studio .nSize{grid-template-columns:1.4fr 1fr 1fr}
+  #studio .nBar label.f{font-size:12px}
+  #nAdvanced summary span{font-size:12px}
+  #nTools h2{font-size:15px}
+  #nTools .btn{padding:0 8px}
+  #nSeedBox .btn{padding:0 6px}
+  #studio .nSeedRow{grid-template-columns:minmax(0,1fr) minmax(148px,1fr)}
+  #nProduced .nBar{gap:1px}
+}
+@media(max-width:370px){
+  body.nai header h1{display:none}
+  body.nai header nav{margin-right:auto}
+  #nTools h2{font-size:14px}
+  #nTools .nLine{gap:5px}
+  #nAdvanced summary span{display:none}
+  #studio .nSeedRow{grid-template-columns:1fr}
+  #studio .nThree label.f{font-size:11px}
+}
+</style>
+<main id="studio" hidden>
+  <section class="card" aria-label="生图设置">
+    <div class="nBar" id="nTools">
+      <h2>NovelAI 生图</h2>
+      <div class="nLine">
+        <button class="btn sm nIcon" id="nImport"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15v5h16v-5M12 4v11m-5-6 5-5 5 5"/></svg>导入设置</button>
+        <button class="btn sm" id="nPresets">我的预设</button>
+      </div>
+    </div>
+    <input type="file" id="nFile" accept=".png,.webp,.json,image/png,image/webp,application/json" hidden>
+    <p id="nImportStatus" role="status"></p>
+    <div class="nTwo">
+      <label><span class="f">模型</span><select id="nModel" aria-label="模型"><option value="full">V5 Full</option><option value="curated">V5 Curated</option></select></label>
+      <label><span class="f">Effort</span><select id="nEffort" aria-label="Effort"><option value="high">High · 标准</option><option value="medium">Medium · 节省</option></select></label>
+    </div>
+    <p id="nEffortInfo" class="nSmall" hidden>Medium 固定 14 步、Euler Ancestral、Heavy 负面预设和零 Rescale。自定义负面词会保留，切回 High 后生效。</p>
+    <div class="nGroup">
+      <div class="nBar">
+        <div class="nLine" id="nPromptTabs">
+          <button id="nPosTab" aria-pressed="true">正面提示词</button>
+          <button id="nNegTab" aria-pressed="false">负面提示词</button>
+        </div>
+        <button class="nButton" id="nClear">清空提示词</button>
+      </div>
+      <textarea class="mono" rows="4" id="nBase" aria-label="Base Prompt" placeholder="Base Prompt · 输入场景、构图、画风等，或从分析结果送入"></textarea>
+      <textarea class="mono" rows="4" id="nNeg" aria-label="Undesired Content" placeholder="Undesired Content · 在预设之外想排除的元素" hidden></textarea>
+      <div id="nChars"></div>
+      <div class="nBar" style="margin-top:9px">
+        <button class="btn sm" id="nAddChar">＋ 添加角色</button>
+        <label class="check" style="margin:0" id="nPosLabel" hidden><input type="checkbox" id="nManual">手动定位</label>
+      </div>
+    </div>
+    <div class="nGroup">
+      <div class="nBar"><h3>生成参数</h3><button class="nButton" id="nReset">恢复默认参数</button></div>
+      <div class="nSize">
+        <div><label class="f" for="nSize">画幅</label><select id="nSize">
+          <option value="832x1216">竖图</option><option value="1216x832">横图</option><option value="1024x1024">方图</option>
+          <option value="1024x1536">大竖图</option><option value="1536x1024">大横图</option><option value="1472x1472">大方图</option>
+          <option value="custom">自定义</option>
+        </select></div>
+        <div><label class="f" for="nWidth">宽度</label><input id="nWidth" type="number" min="64" max="3072" step="64" inputmode="numeric"></div>
+        <div><label class="f" for="nHeight">高度</label><input id="nHeight" type="number" min="64" max="3072" step="64" inputmode="numeric"></div>
+      </div>
+      <div class="nTwo nSeedRow">
+        <div><label class="f" for="nSampler">采样器</label><select id="nSampler">
+          <option value="k_euler_ancestral">Euler Ancestral</option><option value="k_euler">Euler</option><option value="k_dpmpp_2m">DPM++ 2M</option>
+          <option value="k_dpmpp_2s_ancestral">DPM++ 2S Ancestral</option><option value="k_dpmpp_2m_sde">DPM++ 2M SDE</option><option value="k_dpmpp_sde">DPM++ SDE</option>
+        </select></div>
+        <div><label class="f" for="nSeed">Seed · 留空随机</label><div id="nSeedBox"><input id="nSeed" type="number" min="0" max="4294967295" step="1" placeholder="随机" inputmode="numeric"><button class="btn nIcon" id="nRandom" title="清空 Seed，每次随机" aria-label="清空 Seed，每次随机"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8 8 0 0 1 14-4l2 3M20 4v5h-5M20 14A8 8 0 0 1 6 18l-2-3m0 5v-5h5"/></svg></button></div></div>
+      </div>
+      <div class="nThree">
+        <div><label class="f" for="nSteps">步数 Steps</label><input id="nSteps" type="number" min="1" max="50" step="1" inputmode="numeric"></div>
+        <div><label class="f" for="nScale">引导 CFG</label><input id="nScale" type="number" min="0" max="10" step="any" inputmode="decimal"></div>
+        <div><label class="f" for="nRescale">CFG Rescale</label><input id="nRescale" type="number" min="0" max="1" step="any" inputmode="decimal"></div>
+      </div>
+      <details id="nAdvanced">
+        <summary><span class="nSmall" id="nSummary"></span>质量与负面预设</summary>
+        <div class="nTwo">
+          <div><label class="f" for="nQuality">Quality Tags</label><select id="nQuality"><option value="0">关闭</option><option value="1">Standard</option><option value="3">Light</option></select></div>
+          <div><label class="f" for="nUC">UC Preset</label><select id="nUC"><option value="0">关闭</option><option value="2">Heavy</option><option value="3">Light</option><option value="4">Human Focus</option><option value="5">Furry Focus</option></select></div>
+        </div>
+        <div class="nTwo"><label class="check"><input type="checkbox" id="nFurry">Furry 模式</label><label class="check"><input type="checkbox" id="nAlpha">透明背景</label></div>
+        <p class="nSmall" style="margin-top:8px">V5 使用 Karras 调度。展开右侧或下方的「实际提示词」可查看追加的标签。</p>
+      </details>
+    </div>
+    <div class="nGroup">
+      <div class="nLine">
+        <button class="btn pri nIcon" id="nRun"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3l2.4 6.6L19 12l-6.6 2.4L10 21l-2.4-6.6L1 12l6.6-2.4zM19 2v5m-2.5-2.5h5M20 16v5m-2.5-2.5h5"/></svg><span>生成 1 张</span></button>
+        <button class="btn" id="nCancel" hidden>停止等待</button>
+      </div>
+      <p class="nSmall" style="margin-top:8px">由 NovelAI 生成，可能消耗账号额度或 Anlas。<button id="nKeyHint" class="nButton">配置 Token</button></p>
+      <div id="nStatus" role="status"></div>
+    </div>
+  </section>
+  <section class="card" id="nStage" aria-label="生成结果">
+    <div class="nBar" id="nStageHead">
+      <div class="nLine"><h2>图像预览</h2><span id="nDims"></span></div>
+      <div class="nLine" id="nResultTools" hidden><button class="btn sm" id="nRestore">复用设置</button><a class="btn sm" id="nDownload" download>下载原图 ↓</a></div>
+    </div>
+    <div id="nStageArea">
+      <div id="nEmpty">
+        <svg viewBox="0 0 120 94" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="13" y="20" width="83" height="63" rx="8" fill="var(--blue-soft)" stroke="none" transform="rotate(-9 54 51)"/>
+          <rect x="24" y="19" width="79" height="60" rx="8" fill="var(--panel)"/>
+          <path d="M25 65 44 46q3-3 6 0l19 19m-8-8 12-12q3-3 6 0l23 22" />
+          <circle cx="58" cy="35" r="5" fill="var(--blue-soft)"/><path fill="var(--panel)" d="m96 4 4.5 12L113 21l-12.5 4.5L96 38l-4.5-12.5L79 21l12.5-5Z"/>
+        </svg>
+        <strong>从提示词或一张原图开始</strong>
+        <p class="nSmall">拖入 NovelAI 的 PNG 或 WebP 原图<br>在本地读取提示词、Seed 和生成参数</p>
+        <button class="btn sm" id="nImportAlt">选择原图</button>
+      </div>
+      <img id="nPicture" alt="NovelAI 生成结果，点击放大" hidden tabindex="0" role="button">
+      <div id="nWaiting" role="status" hidden>正在等待 NovelAI 返回图像…</div>
+    </div>
+    <div id="nProduced" hidden>
+      <div class="nBar"><span id="nCaption" class="nSmall"></span><button class="nButton" id="nUseSeed"></button></div>
+      <div id="nStrip"></div>
+      <p class="nSmall">本页临时保留最近 8 张，刷新前请下载需要的原图。</p>
+    </div>
+    <details id="nReview"><summary>实际提示词 · 下次生成</summary><pre class="mono" id="nReviewText"></pre></details>
+  </section>
+</main>
+<dialog class="nModal" id="nAuth">
+  <h2>NovelAI 生图 API</h2>
+  <p class="nSmall">在 <a href="https://novelai.net/" target="_blank" rel="noopener noreferrer">NovelAI</a> 的 User Settings → Account → Get Persistent API Token 获取。重新生成会使旧 Token 失效。</p>
+  <label class="f" for="nToken">Persistent API Token</label>
+  <input type="password" id="nToken" autocomplete="off" spellcheck="false" placeholder="粘贴生图 Token">
+  <p class="nSmall">只在当前页面内存中使用，刷新后清除。点击生成时仅发送给 image.novelai.net。无需填写分析用的 API Key。</p>
+  <p class="err" role="alert" id="nAuthError"></p>
+  <div class="nActions"><button class="btn danger" id="nForget">清除 Token</button><button class="btn" data-dismiss>取消</button><button class="btn pri" id="nSaveToken">本页使用</button></div>
+</dialog>
+<dialog class="nModal" id="nLibrary">
+  <h2>我的生图预设</h2>
+  <p class="nSmall">保存当前参数、提示词和 Seed 到本机浏览器。导出的 JSON 可在另一台设备上导入，不包含 Token。</p>
+  <label class="f" for="nName">新预设名称</label>
+  <input type="text" id="nName" maxlength="60" placeholder="例如，常用竖图">
+  <div class="nActions"><button class="btn" id="nExport">导出当前设置</button><button class="btn pri" id="nSavePreset">存为预设</button></div>
+  <div class="nGroup" id="nSaved"><label class="f" for="nList">本机预设</label><select id="nList"></select>
+    <div class="nActions"><button class="btn danger" id="nDeletePreset">删除</button><button class="btn" id="nLoadPreset">载入…</button></div>
+  </div>
+  <p id="nLibMsg" role="status" class="nSmall"></p>
+  <div class="nActions"><button class="btn" data-dismiss>关闭</button></div>
+</dialog>
+<dialog class="nModal" id="nChoose">
+  <h2>选择要载入的内容</h2>
+  <p id="nSource" class="nSmall"></p>
+  <label class="check"><input type="checkbox" id="nPickParams">生成参数、质量与负面预设</label>
+  <label class="check"><input type="checkbox" id="nPickText">正负提示词、角色与位置</label>
+  <label class="check"><input type="checkbox" id="nPickSeed">Seed</label>
+  <p class="nSmall" id="nNotice"></p>
+  <div class="nActions"><button class="btn" data-dismiss>取消</button><button class="btn pri" id="nApply">载入所选</button></div>
+</dialog>
+<dialog id="nZoom" aria-label="查看原图"><img alt="生成原图，点击关闭"></dialog>
 
 <style>
 .ov{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;z-index:20}
@@ -198,7 +458,8 @@ details.raw pre{white-space:pre-wrap;font-size:12px}
     <label class="f" for="apiTemp">温度（0–1，留空用默认）</label><input type="text" id="apiTemp" inputmode="decimal">
     <div class="row" style="margin-top:16px"><button class="btn pri" id="apiSave">保存</button><button class="btn" id="apiTest">测试连接</button></div>
     <p id="apiMsg" class="hint"></p>
-    <p class="hint">每个服务的 Key 和模型分别保存，只存在这台设备的浏览器里，不会上传到别处。浏览器直接调用时，如果某个服务拒绝跨域请求，可以把 Base URL 换成自己的中转地址（比如 Cloudflare Worker）。</p>
+    <p class="hint">这是分析用的 API。测试或保存会将 Key 存入浏览器本地，请只使用可信的接口。请求会将 Key 发送到上面填写的地址。</p>
+    <button class="btn" id="openImageKey">配置 NovelAI 生图 Token</button>
   </div>
 </aside>
 
@@ -476,7 +737,13 @@ $('#clearImg').onclick = e => { e.stopPropagation(); image = null; renderImg(); 
 ['dragover','dragenter'].forEach(t => $('#drop').addEventListener(t, e => { e.preventDefault(); $('#drop').classList.add('over'); }));
 ['dragleave','drop'].forEach(t => $('#drop').addEventListener(t, e => { e.preventDefault(); $('#drop').classList.remove('over'); }));
 $('#drop').addEventListener('drop', e => takeImage(e.dataTransfer.files[0]));
-document.addEventListener('paste', e => { const f = [...(e.clipboardData?.files || [])].find(f => f.type.startsWith('image/')); if(f){ takeImage(f); toast('已粘贴图片'); } });
+document.addEventListener('paste', e => {
+  if(document.querySelector('.sheet.open,.dlg.open,dialog[open]')) return;
+  const f = [...(e.clipboardData?.files || [])].find(f => f.type.startsWith('image/'));
+  if(!f) return;
+  if(document.body.classList.contains('nai')) importNaiFile(f);
+  else { takeImage(f); toast('已粘贴图片'); }
+});
 
 /* ============ 构建请求 ============ */
 const FORMAT_TXT = {tags:'英文 Danbooru 标签，用逗号分隔；只有复杂动作和关系才用简短的英文自然语言', natural:'完整、通顺的英文自然语言句子', mixed:'英文标签与自然语言结合：标签负责身份、服装、基础镜头，自然语言描述复杂动作和空间关系'};
@@ -596,6 +863,7 @@ function showResult(rec){
     if(pr.full) blocks.push([blocks.length ? '完整 Prompt' : 'Prompt', pr.full]);
     if(pr.negative) blocks.push(['负面提示词', pr.negative]);
     current._blocks = blocks;
+    if(pr.base || pr.full || pr.characters?.some(c => c?.prompt)) h += '<button class="btn pri" id="sendResult">送到 NAI 生图 →</button>';
     h += blocks.map((b, i) => `<div class="pblock"><div class="ph">${esc(b[0])}<button class="btn sm" data-copy="${i}">复制</button></div><pre>${esc(b[1])}</pre></div>`).join('');
     if(r.notes) h += `<div class="notes"><b>提醒：</b>${esc(r.notes)}</div>`;
     if(r.confirm) h += `<div class="confirm">${esc(r.confirm)}</div>`;
@@ -605,6 +873,7 @@ function showResult(rec){
   box.innerHTML = h;
 }
 $('#result').onclick = e => {
+  if(e.target.closest('#sendResult')) return sendToNai(current.result.prompts);
   const b = e.target.closest('[data-copy]'); if(!b || !current) return;
   copy(b.dataset.copy === 'raw' ? current.raw : current._blocks[+b.dataset.copy][1]);
 };
@@ -760,6 +1029,674 @@ $('#hFile').onchange = async e => {
 };
 $('#hClear').onclick = async () => { if(await ask('清空全部历史记录？此操作无法撤销，建议先导出。')){ await hClearAll(); renderHistory(); } };
 
+/* ============ NovelAI V5 文生图 ============ */
+const nai = id => document.getElementById('n' + id);
+const naiDefaults = {
+  model:'full', effort:'high', width:832, height:1216, steps:23, scale:7, rescale:0,
+  sampler:'k_euler_ancestral', seed:'', quality:1, uc:2, alpha:false, furry:false,
+  base:'', negative:'', characters:[], manual:false
+};
+const naiFields = ['model','effort','width','height','sampler','steps','scale','rescale','quality','uc','seed'];
+const field = k => nai(k==='uc' ? 'UC' : k[0].toUpperCase()+k.slice(1));
+const isChoice = (k,v) => Array.from(field(k).options).some(o => o.value === String(v));
+const isMedium = p => p.model === 'full' && p.effort === 'medium';
+const mediumValues = {steps:14, sampler:'k_euler_ancestral', rescale:0, uc:2};
+let savedHigh = null, pendingImport = null, naiToken = '', naiController = null;
+const naiImages = [];
+let chosenImage;
+
+function changePage(){
+  const gen = location.hash === '#nai';
+  document.body.classList.toggle('nai', gen);
+  $('#analyzer').hidden = gen;
+  $('#studio').hidden = !gen;
+  $('#tabAnalyze').removeAttribute('aria-current');
+  $('#tabNai').removeAttribute('aria-current');
+  $(gen ? '#tabNai' : '#tabAnalyze').setAttribute('aria-current','page');
+  closeSheets();
+  window.scrollTo(0,0);
+}
+window.addEventListener('hashchange',changePage);
+function gotoNai(){
+  if(location.hash !== '#nai') location.hash = 'nai';
+  changePage();
+}
+async function sendToNai(pr){
+  const characters = (pr.characters || []).filter(c => c?.prompt).map(c => ({prompt:String(c.prompt),negative:'',x:.5,y:.5}));
+  const base = String(pr.base || (characters.length ? '' : pr.full) || '').trim();
+  if(!base && !characters.length) return toast('先输入提示词');
+  if(characters.length > 22) return toast('V5 最多支持 22 个角色');
+  if((nai('Base').value.trim() || nai('Chars').children.length || (pr.negative && nai('Neg').value.trim())) &&
+     !await ask('替换生图页的提示词与角色？当前生成参数和 Seed 会保留。')) return;
+  nai('Base').value = base;
+  if(pr.negative) nai('Neg').value = pr.negative;
+  nai('Manual').checked = false;
+  setCharacters(characters);
+  promptTab(false);
+  naiMessage('ImportStatus','已带入提示词，请确认生成参数。');
+  gotoNai();
+}
+$('#sendInput').onclick = () => sendToNai({base:$('#inputText').value});
+function naiMessage(id, message='', err=false){
+  nai(id).textContent = message;
+  nai(id).classList.toggle('err',err);
+}
+document.querySelectorAll('[data-dismiss]').forEach(b => b.onclick = () => b.closest('dialog').close());
+function keyState(){
+  nai('Access').textContent = naiToken ? '生图 API ✓' : '生图 API';
+  nai('KeyHint').textContent = naiToken ? 'Token 已填写' : '配置 Token';
+}
+function showNaiKey(){
+  nai('Token').value = '';
+  nai('Token').placeholder = naiToken ? '已填写，粘贴可替换' : '粘贴生图 Token';
+  nai('Forget').hidden = !naiToken;
+  naiMessage('AuthError');
+  nai('Auth').showModal();
+  nai('Token').focus();
+}
+nai('Access').onclick = nai('KeyHint').onclick = showNaiKey;
+$('#openImageKey').onclick = () => { gotoNai(); showNaiKey(); };
+nai('Auth').onclose = () => { nai('Token').value = ''; };
+nai('Token').onkeydown = e => { if(e.key === 'Enter') nai('SaveToken').click(); };
+nai('SaveToken').onclick = () => {
+  const t = nai('Token').value.trim().replace(/^Bearer\s+/i,'');
+  if(!t && naiToken) return nai('Auth').close();
+  if(!/^[\x21-\x7E]+$/.test(t) || /^sk-/i.test(t)) return naiMessage('AuthError','请填入 NovelAI 的 Persistent API Token，不能用 GPT 密钥。',true);
+  naiToken = t;
+  keyState();
+  nai('Auth').close();
+  naiMessage('Status','已在本页设置 Token，点击「生成 1 张」提交。');
+};
+nai('Forget').onclick = () => {
+  naiToken = '';
+  keyState();
+  nai('Auth').close();
+  naiMessage('Status','已清除本页的生图 Token。');
+};
+function promptTab(neg){
+  const on = neg && !nai('NegTab').disabled;
+  nai('PosTab').setAttribute('aria-pressed', String(!on));
+  nai('NegTab').setAttribute('aria-pressed', String(on));
+  nai('Base').hidden = on;
+  nai('Neg').hidden = !on;
+}
+nai('PosTab').onclick = () => promptTab(false);
+nai('NegTab').onclick = () => promptTab(true);
+nai('Clear').onclick = async () => {
+  if(!await ask('清空正负提示词和全部角色？生成参数将保留。')) return;
+  nai('Base').value = nai('Neg').value = '';
+  nai('Manual').checked = false;
+  setCharacters([]);
+  promptTab(false);
+};
+function readCharacters(){
+  return Array.from(nai('Chars').children, el => ({
+    prompt:el.querySelector('.nCP').value, negative:el.querySelector('.nCN').value,
+    x:el.querySelector('.nX').valueAsNumber, y:el.querySelector('.nY').valueAsNumber
+  }));
+}
+function setCharacters(list){
+  nai('Chars').innerHTML = list.map((c,i) => `<details open>
+    <summary>角色 ${i+1}</summary>
+    <textarea class="mono nCP" rows="2" aria-label="角色 ${i+1} 提示词" placeholder="Character Prompt · 身份、外貌、动作">${esc(c.prompt)}</textarea>
+    <textarea class="mono nCN" rows="1" aria-label="角色 ${i+1} 负面词" placeholder="角色负面词（可选）">${esc(c.negative)}</textarea>
+    <div class="nPos nTwo">
+      <label>横向 X · 左 0 → 右 1<input class="nX" type="number" min="0" max="1" step="any" inputmode="decimal" value="${esc(c.x)}"></label>
+      <label>纵向 Y · 上 0 → 下 1<input class="nY" type="number" min="0" max="1" step="any" inputmode="decimal" value="${esc(c.y)}"></label>
+    </div>
+    <button class="nButton" data-remove="${i}">移除角色</button>
+  </details>`).join('');
+  nai('PosLabel').hidden = !list.length;
+  nai('AddChar').disabled = list.length >= 22;
+  updateNai();
+}
+nai('AddChar').onclick = () => {
+  const list = readCharacters();
+  setCharacters([...list,{prompt:'',negative:'',x:.5,y:.5}]);
+  nai('Chars').lastElementChild.querySelector('.nCP').focus();
+};
+nai('Chars').onclick = e => {
+  const i = e.target.dataset.remove;
+  if(i !== undefined) setCharacters(readCharacters().filter((_,index) => index !== Number(i)));
+};
+function readNai(){
+  const p = {};
+  for(const k of naiFields){
+    const el = field(k);
+    p[k] = k === 'seed' && !el.value && !el.validity.badInput ? '' :
+      ['model','effort','sampler'].includes(k) ? el.value : el.value ? Number(el.value) : NaN;
+  }
+  p.base = nai('Base').value;
+  p.negative = nai('Neg').value;
+  p.characters = readCharacters();
+  for(const k of ['manual','alpha','furry']) p[k] = field(k).checked;
+  return p;
+}
+function applySettings(p,{params=true, prompts=true, seed=true}={}){
+  if(params){
+    const unlocked = isMedium(p) ? (savedHigh || readNai()) : null;
+    savedHigh = null;
+    for(const k of naiFields){
+      if(k==='seed') continue;
+      field(k).value = unlocked && k in mediumValues ? unlocked[k] : p[k];
+    }
+    nai('Alpha').checked = p.alpha;
+    nai('Furry').checked = p.furry;
+  }
+  if(seed) nai('Seed').value = p.seed;
+  if(prompts){
+    nai('Base').value = p.base;
+    nai('Neg').value = p.negative;
+    nai('Manual').checked = p.manual;
+    setCharacters(p.characters);
+    promptTab(false);
+  }
+  updateNai();
+}
+function updateNai(){
+  const curated = nai('Model').value === 'curated';
+  nai('Effort').disabled = curated;
+  if(curated) nai('Effort').value = 'high';
+  const med = nai('Effort').value === 'medium';
+  if(med && !savedHigh){
+    savedHigh = {};
+    for(const k of Object.keys(mediumValues)){
+      savedHigh[k] = field(k).value;
+      field(k).value = mediumValues[k];
+    }
+  }else if(!med && savedHigh){
+    for(const k of Object.keys(savedHigh)) field(k).value = savedHigh[k];
+    savedHigh = null;
+  }
+  for(const k of Object.keys(mediumValues)) field(k).disabled = med;
+  nai('NegTab').disabled = med;
+  if(med) promptTab(false);
+  nai('EffortInfo').hidden = !med;
+  nai('Chars').querySelectorAll('.nCN').forEach(el => el.disabled = med);
+  nai('Chars').querySelectorAll('.nPos').forEach(el => el.hidden = !nai('Manual').checked);
+  const dims = nai('Width').value + 'x' + nai('Height').value;
+  nai('Size').value = isChoice('size',dims) ? dims : 'custom';
+  if(!chosenImage) nai('Dims').textContent = dims.replace('x',' × ');
+  nai('Summary').textContent = ['Quality','UC'].map(k=>nai(k).selectedOptions[0]?.textContent).join(' / ');
+  nai('NegTab').textContent = !med && nai('Neg').value.trim() ? '负面提示词 •' : '负面提示词';
+  if(nai('Review').open){
+    const b = composeText(readNai());
+    nai('ReviewText').textContent = ['Base Prompt',b.base,'', 'Undesired Content',b.negative || '（无）',
+      ...b.characters.flatMap((c,i) => ['', '角色 '+(i+1), c.prompt, c.negative && '排除 '+c.negative])].join('\n');
+  }
+}
+$('#studio').addEventListener('input', e => {
+  if(e.target.id !== 'nSize') updateNai();
+});
+nai('Size').onchange = () => {
+  if(nai('Size').value === 'custom') return nai('Width').select();
+  [nai('Width').value,nai('Height').value] = nai('Size').value.split('x');
+  updateNai();
+};
+nai('Review').ontoggle = updateNai;
+nai('Reset').onclick = () => { applySettings(naiDefaults,{prompts:false}); naiMessage('ImportStatus','已重置参数和 Seed，提示词已保留。'); };
+nai('Random').onclick = () => { nai('Seed').value = ''; updateNai(); };
+const qualityTags = {0:'',1:'very aesthetic, masterpiece, no text',3:'very aesthetic, amazing quality, no text'};
+const heavyUC = 'lowres, artistic error, film grain, scan artifacts, worst quality, bad quality, jpeg artifacts, very displeasing, chromatic aberration, dithering, halftone, screentone, multiple views, logo, too many watermarks, negative space, blank page';
+const ucTags = {
+  0:'', 2:heavyUC, 3:'lowres, bad hands, bad anatomy, artistic error, sepia, white haze, worst quality, very displeasing, jpeg artifacts, 0::ai-generated::',
+  4:heavyUC + ', @_@, mismatched pupils, glowing eyes, bad anatomy',
+  5:'{worst quality}, distracting watermark, unfinished, bad quality, {widescreen}, upscale, {sequence}, {{grandfathered content}}, blurred foreground, chromatic aberration, sketch, everyone, [sketch background], simple, [flat colors], ych (character), outline, multiple scenes, [[horror (theme)]], comic'
+};
+const alphaTags = 'transparent background, has alpha';
+function composeText(p){
+  const med = isMedium(p);
+  const base = p.base.trim();
+  const textAt = base.search(/(?:^|\n)[ \t]*text:/i);
+  let head = textAt < 0 ? base : base.slice(0,textAt).trim();
+  const tail = textAt < 0 ? '' : base.slice(textAt).trim();
+  if(p.furry && !/^(?:fur|background) dataset\b/i.test(head)) head = 'fur dataset, '+head;
+  for(const tag of [p.alpha && alphaTags, qualityTags[p.quality]]){
+    if(tag && !head.includes(tag)) head = [head.replace(/[,\s]+$/,''),tag].filter(Boolean).join(', ');
+  }
+  const uc = ucTags[med ? 2 : p.uc];
+  const neg = med ? '' : p.negative.trim();
+  const negative = uc && !neg.startsWith(uc) ? [uc,neg].filter(Boolean).join(', ') : neg;
+  const characters = p.characters.map(c => ({...c, prompt:c.prompt.trim(), negative:med ? '' : c.negative.trim()}));
+  return {base:[head,tail].filter(Boolean).join('\n'),negative,characters};
+}
+function checkNai(p,forRequest=false){
+  for(const k of ['model','effort','sampler','quality','uc']) if(!isChoice(k,p[k])) throw Error('无法使用所选模型、采样器或预设。');
+  const between = (x,l,h) => Number.isFinite(x) && x>=l && x<=h;
+  if(![p.width,p.height].every(x=>between(x,64,3072) && x%64===0) || p.width*p.height>3145728)
+    throw Error('宽高需为 64 的倍数，单边不超过 3072，总像素不超过 3,145,728。');
+  if(!Number.isInteger(p.steps) || !between(p.steps,1,50)) throw Error('步数需为 1 到 50 的整数。');
+  if(!between(p.scale,0,10) || !between(p.rescale,0,1)) throw Error('请检查 CFG（0–10）和 CFG Rescale（0–1）。');
+  if(p.seed !== '' && !(Number.isInteger(p.seed) && between(p.seed,0,4294967295))) throw Error('Seed 需为 0 到 4294967295 的整数，留空则随机。');
+  if(p.characters.length>22) throw Error('V5 最多支持 22 个角色。');
+  p.characters.forEach((c,i) => {
+    if(forRequest && !c.prompt.trim()) throw Error('请填写或移除空白角色 '+(i+1)+'。');
+    if(p.manual && !(between(c.x,0,1) && between(c.y,0,1))) throw Error('角色 '+(i+1)+' 的 X 和 Y 应在 0–1 之间。');
+  });
+  if(forRequest && !p.base.trim() && !p.characters.length) throw Error('请填写正面提示词或添加角色。');
+}
+function buildNaiPayload(p){
+  const {base,negative,characters} = composeText(p);
+  const caption = (base_caption,key) => ({
+    base_caption, char_captions:characters.map(c=>({
+      char_caption:c[key], centers:[p.manual ? {x:c.x,y:c.y} : {x:.5,y:.5}]
+    }))
+  });
+  const model = 'nai-diffusion-5-'+p.model+(isMedium(p) ? '-medium' : '');
+  const parameters = {
+    params_version:4, width:p.width, height:p.height, steps:p.steps, scale:p.scale, cfg_rescale:p.rescale,
+    seed:p.seed, n_samples:1, sampler:p.sampler, noise_schedule:'karras', image_format:'png',
+    prompt:base, negative_prompt:negative,
+    v4_prompt:{caption:caption(base,'prompt'),use_coords:p.manual && !!characters.length,use_order:true},
+    v4_negative_prompt:{caption:caption(negative,'negative'),legacy_uc:false},
+    qualityToggle:!!p.quality, tag_hint_qt:p.quality, tag_hint_uc_preset:p.uc,
+    ucPreset:({2:0,3:1,5:2,4:3,0:4})[p.uc], dynamic_thresholding:false, legacy:false
+  };
+  if(p.sampler==='k_euler_ancestral') Object.assign(parameters,{deliberate_euler_ancestral_bug:false, prefer_brownian:true});
+  if(p.alpha) Object.assign(parameters,{straight_alpha:true,tag_hint_transparent_background:true});
+  return {input:base,model,action:'generate',parameters};
+}
+
+/* 只读取生成设置。原图和文件中可能夹带的 URL、密钥等字段均不进入请求。 */
+const utf8 = new TextDecoder();
+const asText = v => typeof v === 'string' ? v : '';
+function parseImageSettings(data,source=''){
+  const direct = data?.type === 'pa-nai-v5' && data.version === 1;
+  const c = direct ? data.settings : data?.parameters || data;
+  if(!c || typeof c !== 'object' || !('base' in c || 'prompt' in c || c.v4_prompt || data.input))
+    throw Error('没有识别到 NovelAI 提示词或设置。请使用 NAI 下载的原图或本页导出的 JSON。');
+  const p = clone(naiDefaults);
+  const warnings = [];
+  const name = [data.model,c.model,c.model_name,source].filter(Boolean).join(' ');
+  if(direct){
+    p.model = c.model;
+    p.effort = c.effort;
+  }else{
+    if(/curated|DB276663/i.test(name)) p.model = 'curated';
+    if(/medium|93F4BD30|70AB5786/i.test(name)) p.effort = 'medium';
+    if(!/v5|diffusion-5/i.test(name)) warnings.push('模型未识别为 V5，将按 V5 载入兼容项。');
+    if(c.img2img || c.strength || c.director_reference_images?.length || /inpaint|657484A5/i.test(name)) warnings.push('图生图、局部重绘和参考图内容不会导入。');
+  }
+  for(const k of ['width','height','steps','scale','seed','rescale']){
+    const v = k==='rescale' ? c.cfg_rescale ?? c.rescale : c[k];
+    if(v !== undefined && v !== null && v !== '') p[k] = Number(v);
+  }
+  if(p.seed === -1) p.seed = '';
+  if(c.sampler){
+    if(isChoice('sampler',c.sampler)) p.sampler = c.sampler;
+    else warnings.push('原采样器不适用于 V5，已使用 Euler Ancestral。');
+  }
+  const pos = c.v4_prompt?.caption, neg = c.v4_negative_prompt?.caption;
+  p.base = asText(direct ? c.base : pos?.base_caption ?? c.prompt ?? data.input);
+  p.negative = asText(direct ? c.negative : neg?.base_caption ?? c.negative_prompt ?? c.uc);
+  p.alpha = direct ? !!c.alpha : !!c.tag_hint_transparent_background || p.base.includes(alphaTags);
+  p.furry = direct ? !!c.furry : /^fur dataset\b/i.test(p.base);
+  p.quality = direct ? Number(c.quality) : 0;
+  p.uc = direct ? Number(c.uc) : 0;
+  if(!direct){
+    // NAI 原图通常已把预设写进实际提示词，拆出来后预设开关才能重新生效。
+    const idx = p.base.search(/(?:^|\n)[ \t]*text:/i);
+    let head = (idx < 0 ? p.base : p.base.slice(0,idx)).trim();
+    const tail = idx < 0 ? '' : p.base.slice(idx);
+    for(const hint of [1,3]){
+      if(head.endsWith(qualityTags[hint]) && (c.tag_hint_qt == null || Number(c.tag_hint_qt) === hint)){
+        head = head.slice(0,-qualityTags[hint].length).replace(/[,\s]+$/,'');
+        p.quality = hint;
+        break;
+      }
+    }
+    if(p.alpha && head.endsWith(alphaTags)) head = head.slice(0,-alphaTags.length).replace(/[,\s]+$/,'');
+    if(p.furry) head = head.replace(/^fur dataset,?\s*/i,'');
+    p.base = head+tail;
+    for(const hint of [4,5,2,3]){
+      if(p.negative.startsWith(ucTags[hint]) && (c.tag_hint_uc_preset == null || Number(c.tag_hint_uc_preset) === hint)){
+        p.negative = p.negative.slice(ucTags[hint].length).replace(/^[,\s]+/,'');
+        p.uc = hint;
+        break;
+      }
+    }
+  }
+  p.manual = !!(direct ? c.manual : c.v4_prompt?.use_coords ?? c.use_coords);
+  const chars = direct ? c.characters : pos?.char_captions ?? c.characterPrompts;
+  if(Array.isArray(chars)){
+    if(chars.length > 22) throw Error('原文件超过 22 个角色，无法完整导入。');
+    p.characters = chars.map((a,i)=>{
+      const ctr = a.centers?.[0] || a.center || a;
+      return {prompt:asText(a.char_caption ?? a.prompt),negative:asText(neg?.char_captions?.[i]?.char_caption ?? a.negative ?? a.uc),
+        x:Number(ctr.x ?? .5),y:Number(ctr.y ?? .5)};
+    });
+  }
+  if(isMedium(p)) Object.assign(p,mediumValues);
+  checkNai(p);
+  return {p,warnings};
+}
+async function unpack(bytes,format,limit=2*1024*1024){
+  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream(format));
+  const reader = stream.getReader(), chunks = [];
+  let size=0;
+  while(true){
+    const {value,done} = await reader.read();
+    if(done) break;
+    size += value.length;
+    if(size > limit){ await reader.cancel(); throw Error('解压后的数据过大。'); }
+    chunks.push(value);
+  }
+  return new Uint8Array(await new Blob(chunks).arrayBuffer());
+}
+async function pngText(bytes){
+  const view = new DataView(bytes.buffer,bytes.byteOffset,bytes.length);
+  const fields = {};
+  for(let i=8;i+12<=bytes.length;){
+    const n = view.getUint32(i), type = utf8.decode(bytes.subarray(i+4,i+8));
+    if(i+12+n > bytes.length) break;
+    const data = bytes.subarray(i+8,i+8+n);
+    i+=12+n;
+    if(!['tEXt','iTXt','zTXt'].includes(type)) continue;
+    const sep = data.indexOf(0);
+    if(sep<1) continue;
+    const key = utf8.decode(data.subarray(0,sep));
+    if(!['Comment','Source','Description'].includes(key)) continue;
+    let start = sep+1, compressed = type==='zTXt';
+    if(type==='zTXt') start++;
+    if(type==='iTXt'){
+      compressed = data[start]===1;
+      start+=2;
+      start=data.indexOf(0,start)+1;
+      start=data.indexOf(0,start)+1;
+    }
+    const part = data.subarray(start);
+    fields[key] = utf8.decode(compressed ? await unpack(part,'deflate') : part);
+  }
+  return fields;
+}
+function webpText(bytes){
+  const fields = {};
+  const v = new DataView(bytes.buffer,bytes.byteOffset,bytes.length);
+  for(let i=12;i+8<=bytes.length;){
+    const kind = utf8.decode(bytes.subarray(i,i+4)), n = v.getUint32(i+4,true);
+    const data = bytes.subarray(i+8,i+8+n);
+    i+=8+n+(n%2);
+    if(kind!=='EXIF') continue;
+    const tiff = data.subarray(utf8.decode(data.subarray(0,4))==='Exif'?6:0);
+    const t = new DataView(tiff.buffer,tiff.byteOffset,tiff.length), le=t.getUint16(0)===0x4949;
+    const short = pos=>t.getUint16(pos,le), long = pos=>t.getUint32(pos,le);
+    function readDirectory(offset,sub){
+      const count=short(offset);
+      for(let j=0;j<count;j++){
+        const pos = offset+2+j*12, tag = short(pos);
+        if(tag===0x8769 && !sub) readDirectory(long(pos+8),true);
+        if(tag!==0x9286 && tag!==0x0131) continue;
+        const len=long(pos+4), start=len<=4?pos+8:long(pos+8);
+        let value=tiff.subarray(start,start+len);
+        const marker=utf8.decode(value.subarray(0,8));
+        if(/^ASCII|^UNICODE/.test(marker)) value=value.subarray(8);
+        const decoder=marker.startsWith('UNICODE') ? new TextDecoder(value[0]===0?'utf-16be':'utf-16le') : utf8;
+        fields[tag===0x9286?'Comment':'Source']=decoder.decode(value).replace(/\0+$/,'');
+      }
+    }
+    readDirectory(long(4),false);
+    break;
+  }
+  return fields;
+}
+async function alphaText(file){
+  // NAI 的备用元数据按列存储在每个像素 alpha 的最低位。
+  const bmp = await createImageBitmap(file);
+  try{
+    const w=bmp.width,h=bmp.height;
+    if(w*h>16000000 || w*h<152) return {};
+    const cv=document.createElement('canvas');
+    cv.width=w; cv.height=h;
+    const ctx=cv.getContext('2d');
+    ctx.drawImage(bmp,0,0);
+    const rgba=ctx.getImageData(0,0,w,h).data;
+    let bit=0;
+    function read(n){
+      const out = new Uint8Array(n);
+      for(let i=0;i<n;i++) for(let j=0;j<8;j++,bit++){
+        const idx=(bit%h*w+Math.floor(bit/h))*4+3;
+        out[i]=out[i]*2+(rgba[idx]&1);
+      }
+      return out;
+    }
+    if(utf8.decode(read(15))!=='stealth_pngcomp') return {};
+    const bits = new DataView(read(4).buffer).getUint32(0);
+    if(!bits || bits%8 || bits+bit>w*h) return {};
+    return JSON.parse(utf8.decode(await unpack(read(bits/8),'gzip')));
+  }finally{ bmp.close(); }
+}
+async function readNaiFile(file){
+  if(file.size>32*1024*1024) throw Error('请选择小于 32 MB 的文件。');
+  if(/\.json$/i.test(file.name) || file.type==='application/json') return parseImageSettings(JSON.parse(await file.text()));
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const png=bytes[0]===137 && utf8.decode(bytes.subarray(1,4))==='PNG';
+  const webp=utf8.decode(bytes.subarray(8,12))==='WEBP';
+  if(!png && !webp) throw Error('请选择 NovelAI 的 PNG、WebP 原图或设置 JSON。');
+  let info;
+  try{ info=png ? await pngText(bytes) : webpText(bytes); }catch{ info={}; }
+  if(!info.Comment) info=await alphaText(file).catch(()=>({}));
+  if(!info?.Comment) throw Error('图中没有可读的 NAI 设置。请用 NovelAI 下载按钮保存原图，截图和压缩图可能丢失参数。');
+  const meta = typeof info.Comment==='string' ? JSON.parse(info.Comment) : info.Comment;
+  return parseImageSettings(meta, info.Source);
+}
+function chooseImport(p, name, warnings=[]){
+  pendingImport = p;
+  const model = p.model==='curated' ? 'V5 Curated' : 'V5 Full';
+  nai('Source').textContent = `${name} · ${model} ${p.effort} · ${p.width} × ${p.height} · ${p.steps} 步 · ${p.characters.length} 个角色`;
+  for(const id of ['PickParams','PickText','PickSeed']) nai(id).checked = true;
+  nai('PickSeed').parentNode.lastChild.textContent = 'Seed · '+(p.seed === ''?'随机':p.seed);
+  nai('Notice').textContent = [...warnings,'所选内容将替换当前设置，载入后不会自动生图。'].join(' ');
+  nai('Choose').showModal();
+}
+nai('Apply').onclick = () => {
+  const opts={params:nai('PickParams').checked,prompts:nai('PickText').checked,seed:nai('PickSeed').checked};
+  if(!Object.values(opts).some(Boolean)){ nai('Notice').textContent='请至少选一项。'; return; }
+  applySettings(pendingImport,opts);
+  nai('Choose').close();
+  naiMessage('ImportStatus','已载入所选内容。请确认提示词和参数后再生成。');
+  if(matchMedia('(max-width:860px)').matches) $('#studio').scrollIntoView();
+};
+nai('Choose').onclose = () => {pendingImport=null;};
+async function importNaiFile(file){
+  if(!file) return;
+  naiMessage('ImportStatus','正在读取本地设置…');
+  try{
+    const {p,warnings} = await readNaiFile(file);
+    naiMessage('ImportStatus');
+    chooseImport(p,file.name,warnings);
+  }catch(e){
+    naiMessage('ImportStatus',e instanceof SyntaxError ? '未找到有效的设置 JSON。' : e.message,true);
+    if(matchMedia('(max-width:860px)').matches) $('#studio').scrollIntoView();
+  }
+}
+nai('Import').onclick = nai('ImportAlt').onclick = () => nai('File').click();
+nai('File').onchange = e => { importNaiFile(e.target.files[0]); e.target.value=''; };
+for(const type of ['dragover','dragleave','drop']) $('#studio').addEventListener(type,e=>{
+  if(!e.dataTransfer.types.includes('Files')) return;
+  e.preventDefault();
+  nai('StageArea').classList.toggle('over',type==='dragover');
+  if(type==='drop') importNaiFile(e.dataTransfer.files[0]);
+});
+
+const presetKey='pa.nai.presets.v1';
+let presets=LS.get(presetKey,[]);
+if(!Array.isArray(presets)) presets=[];
+function refreshPresets(){
+  nai('List').replaceChildren(...presets.map((item,i)=>new Option(item.name,i)));
+  nai('Saved').hidden=!presets.length;
+}
+function persistPresets(next){
+  try{
+    localStorage.setItem(presetKey,JSON.stringify(next));
+    presets=next;
+    refreshPresets();
+    return true;
+  }catch{ naiMessage('LibMsg','无法保存到浏览器，请先导出设置。',true); return false; }
+}
+nai('Presets').onclick = () => {
+  refreshPresets();
+  naiMessage('LibMsg');
+  nai('Name').value='';
+  nai('Library').showModal();
+};
+function currentPreset(){
+  const settings=readNai();
+  checkNai(settings);
+  return {type:'pa-nai-v5',version:1,settings};
+}
+nai('SavePreset').onclick = () => {
+  const name=nai('Name').value.trim();
+  if(!name) return naiMessage('LibMsg','请先填写名称。',true);
+  if(presets.some(v=>v.name===name)) return naiMessage('LibMsg','已有同名预设，请换个名称。',true);
+  try{
+    if(persistPresets([{name,...currentPreset()},...presets])) naiMessage('LibMsg','已保存「'+name+'」。');
+  }catch(e){ naiMessage('LibMsg',e.message,true); }
+};
+nai('Export').onclick = () => {
+  try{ download('nai-v5-settings.json',JSON.stringify(currentPreset(),null,2)); }
+  catch(e){ naiMessage('LibMsg',e.message,true); }
+};
+nai('LoadPreset').onclick = () => {
+  try{
+    const item=presets[nai('List').selectedIndex];
+    const {p,warnings}=parseImageSettings(item);
+    nai('Library').close();
+    chooseImport(p,item.name,warnings);
+  }catch(e){ naiMessage('LibMsg',e.message,true); }
+};
+nai('DeletePreset').onclick = () => {
+  const i=nai('List').selectedIndex;
+  if(confirm('删除预设「'+presets[i].name+'」？') && persistPresets(presets.filter((_,idx)=>idx!==i))) naiMessage('LibMsg','已删除。');
+};
+
+/* 优先请求 JSON，兼容直接返回的图片和只含一张图片的 ZIP。 */
+async function imageInZip(bytes){
+  const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.length);
+  const u16=i=>v.getUint16(i,true), u32=i=>v.getUint32(i,true);
+  for(let i=bytes.length-22;i>=Math.max(0,bytes.length-65557);i--){
+    if(u32(i)!==0x06054b50) continue;
+    let pos=u32(i+16);
+    for(let n=0;n<u16(i+10);n++){
+      if(u32(pos)!==0x02014b50) break;
+      const method=u16(pos+10),size=u32(pos+20),len=u16(pos+28),local=u32(pos+42);
+      const name=utf8.decode(bytes.subarray(pos+46,pos+46+len));
+      pos+=46+len+u16(pos+30)+u16(pos+32);
+      if(!/\.(png|webp)$/i.test(name) || u32(local)!==0x04034b50) continue;
+      const start=local+30+u16(local+26)+u16(local+28), buf=bytes.subarray(start,start+size);
+      if(method===0) return buf;
+      if(method===8) return unpack(buf,'deflate-raw',32*1024*1024);
+    }
+    break;
+  }
+  throw Error('NovelAI 返回的压缩包没有可用图片。');
+}
+async function readGenerated(response){
+  if(!response.ok){
+    const msg = {
+      400:'请求参数不被接受，请检查尺寸、提示词和模型设置。',
+      401:'Token 无效或已失效，请重新配置生图 API。',
+      402:'账号可用额度不足，请在 NovelAI 查看余额。',
+      403:'没有生成权限，请检查 NovelAI 的订阅和额度。',
+      429:'请求过于频繁，请稍后手动重试。'
+    }[response.status] || 'NovelAI 请求失败，请稍后再试。';
+    const info = await response.json().catch(()=>null);
+    const detail = response.status===400 ? asText(info?.message || info?.error).slice(0,250) : '';
+    throw Error('HTTP '+response.status+' · '+msg+(detail?'\n'+detail:''));
+  }
+  let bytes=new Uint8Array(await response.arrayBuffer()), seed;
+  if(bytes[0]===80 && bytes[1]===75) bytes=await imageInZip(bytes);
+  else if(response.headers.get('content-type')?.includes('json') || [123,91].includes(bytes[0])){
+    const obj=JSON.parse(utf8.decode(bytes));
+    const first=(Array.isArray(obj)?obj:obj.images)?.[0] ?? obj;
+    const encoded=asText(first?.image ?? first);
+    if(!encoded) throw Error('NovelAI 没有返回图像，重试前请先核对额度。');
+    bytes=Uint8Array.from(atob(encoded.replace(/^data:image\/\w+;base64,/,'')),c=>c.charCodeAt(0));
+    if(Number.isInteger(first.seed)) seed=first.seed;
+  }
+  const type = bytes[0]===137 && utf8.decode(bytes.subarray(1,4))==='PNG' ? 'image/png' :
+    utf8.decode(bytes.subarray(8,12))==='WEBP' ? 'image/webp' : '';
+  if(!type) throw Error('响应中未找到 PNG 或 WebP，请先核对账号用量。');
+  const url=URL.createObjectURL(new Blob([bytes],{type}));
+  const img=new Image();
+  img.src=url;
+  try{ await img.decode(); }
+  catch{ URL.revokeObjectURL(url); throw Error('未能解码返回的图像，请先核对账号用量。'); }
+  return {url,ext:type.split('/')[1],seed,width:img.naturalWidth,height:img.naturalHeight};
+}
+function displayNai(item){
+  chosenImage=item;
+  const {p,url,ext,width,height}=item;
+  nai('Picture').src = nai('Download').href = url;
+  nai('Download').download='NovelAI-V5-'+p.seed+'.'+ext;
+  nai('Dims').textContent = width+' × '+height;
+  nai('Caption').textContent = 'V5 '+(p.model==='curated'?'Curated':'Full')+' · '+(isMedium(p)?'Medium':'High')+' · '+p.steps+' 步 · CFG '+p.scale;
+  nai('UseSeed').textContent = '复用 Seed '+p.seed;
+  nai('Empty').hidden=true;
+  for(const id of ['Produced','Picture','ResultTools']) nai(id).hidden=false;
+  nai('Strip').replaceChildren(...naiImages.map(rec=>{
+    const btn=document.createElement('button'), img=new Image();
+    img.src=rec.url; img.alt='Seed '+rec.p.seed;
+    btn.setAttribute('aria-pressed',String(rec===item));
+    btn.onclick=()=>displayNai(rec);
+    btn.append(img);
+    return btn;
+  }));
+}
+nai('UseSeed').onclick=()=>{ nai('Seed').value=chosenImage.p.seed; toast('已固定 Seed'); };
+nai('Restore').onclick=()=>chooseImport(clone(chosenImage.p),'生成记录');
+nai('Picture').onclick=()=>{
+  $('#nZoom img').src=chosenImage.url;
+  nai('Zoom').showModal();
+};
+nai('Picture').onkeydown=e=>{ if(e.key==='Enter' || e.key===' '){e.preventDefault(); nai('Picture').click();} };
+nai('Zoom').onclick=()=>nai('Zoom').close();
+nai('Zoom').onclose=()=>$('#nZoom img').removeAttribute('src');
+function rendering(on){
+  nai('Run').disabled=on;
+  $('#nRun span').textContent=on?'生成中…':'生成 1 张';
+  nai('Cancel').hidden=nai('Waiting').hidden=!on;
+}
+nai('Cancel').onclick=()=>naiController?.abort();
+nai('Run').onclick=async ()=>{
+  if(naiController) return;
+  const p=readNai();
+  try{ checkNai(p,true); }
+  catch(e){ return naiMessage('Status',e.message,true); }
+  if(!naiToken) return showNaiKey();
+  if(p.seed==='') p.seed=crypto.getRandomValues(new Uint32Array(1))[0];
+  const controller=naiController=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),180000);
+  rendering(true);
+  naiMessage('ImportStatus');
+  naiMessage('Status','已提交 1 张 · Seed '+p.seed);
+  try{
+    const response=await fetch('https://image.novelai.net/ai/generate-image',{
+      method:'POST', signal:controller.signal, credentials:'omit', redirect:'error', referrerPolicy:'no-referrer',
+      headers:{'Content-Type':'application/json',Accept:'application/json',Authorization:'Bearer '+naiToken},
+      body:JSON.stringify(buildNaiPayload(p))
+    });
+    const result=await readGenerated(response);
+    if(controller.signal.aborted){ URL.revokeObjectURL(result.url); throw new DOMException('已取消','AbortError'); }
+    if(result.seed != null) p.seed=result.seed;
+    const item={...result,p};
+    naiImages.unshift(item);
+    if(naiImages.length>8) URL.revokeObjectURL(naiImages.pop().url);
+    displayNai(item);
+    naiMessage('Status','生成完成 · Seed '+p.seed);
+    if(!$('#studio').hidden && matchMedia('(max-width:860px)').matches) nai('Stage').scrollIntoView({block:'start'});
+  }catch(e){
+    const msg=controller.signal.aborted ? '已停止等待。服务器可能仍会生成并扣费，请先确认用量。' :
+      e instanceof TypeError ? '无法连接 NovelAI，请检查网络和浏览器跨域限制。重试前请核对用量。' : e.message;
+    naiMessage('Status',msg,true);
+  }finally{
+    clearTimeout(timeout);
+    naiController=null;
+    rendering(false);
+  }
+};
+applySettings(naiDefaults);
+keyState();
+changePage();
 /* ============ 启动 ============ */
 if(!getProfile(state.profileId)) state.profileId = profiles[0].id;
 renderProfileSel(); renderModes(); renderCats(); renderImg();
