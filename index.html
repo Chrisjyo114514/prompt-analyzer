@@ -5,29 +5,30 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>提示词分析器</title>
 <style>
-/* VOICE: 安静的工作台，像一本带索引的标签目录
-   IDEA: 分类索引卡——每个类别是一张可以抽出或放回的卡
-   PICTURE: 结果区本身就是主画面，分类卡片 + 可复制的 Prompt 块
-   COLOUR/TYPE: 黑白底 + 钴蓝强调色；系统字体，等宽字体只用于 Prompt
-   LAYOUT: 桌面左右两栏（输入 | 结果），600px 以下上下堆叠 */
-:root{color-scheme:light dark;
---bg:light-dark(#f6f6f3,#111214);--panel:light-dark(#ffffff,#1a1b1f);--ink:light-dark(#121316,#ececec);
---mute:light-dark(#686a70,#9a9ca3);--line:light-dark(#dcdcd6,#2c2e34);--blue:light-dark(#1f3fbf,#6f8cff);
---blue-soft:light-dark(#e6ebfb,#1d2547);--warn:light-dark(#b3261e,#ff8a80);--code:light-dark(#f1f2ef,#0c0d0f)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+/* 分析与生图共用的色板和控件 */
+:root{
+  color-scheme:dark;--bg:#0e1020;--panel:#191b30;--stage:#14162b;--ctrl:#23263f;
+  --ink:#f5f6ff;--mute:#a5a8c0;--line:#292c46;--gold:#f6efbf;--blue:#f6eab5;
+  --blue-soft:#2c304c;--warn:#ff9a9e;--code:#0d0f1e;
+  --sidebar:410px;--rail:138px;--top:59px;accent-color:var(--gold)
+}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,-apple-system,"PingFang SC","Hiragino Sans","Microsoft YaHei",sans-serif;overflow-x:clip}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-.btn{min-height:40px;padding:0 14px;border:1px solid var(--line);background:var(--panel);border-radius:8px;white-space:nowrap}
-.btn:hover{border-color:var(--blue)}
-.btn.pri{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:600}
+.btn{min-height:40px;padding:0 14px;background:var(--ctrl);border:1px solid transparent;border-radius:5px;white-space:nowrap;color:var(--ink)}
+.btn:hover{background:#303451;border-color:#424866}
+.btn.pri{background:var(--gold);color:#17192f;border-color:transparent;font-weight:650}
+.btn.pri:hover{background:#fff5cd}
 .btn.sm{min-height:32px;padding:0 10px;font-size:13px}
-.btn.ghost{background:transparent}
+.btn.ghost{background:transparent;color:var(--mute)}
+.btn.ghost:hover{background:var(--ctrl);color:var(--gold);border-color:transparent}
 .btn.danger{color:var(--warn)}
-input[type=text],input[type=password],input[type=search],select,textarea{width:100%;min-height:40px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);font-size:16px}
+.btn:disabled{opacity:.55;cursor:default}
+input[type=text],input[type=password],input[type=search],select,textarea{width:100%;min-height:40px;padding:8px 10px;border:1px solid var(--line);border-radius:5px;background:var(--bg);font-size:15px}
+input::placeholder,textarea::placeholder{color:#888da9}
 textarea{resize:vertical;line-height:1.5}
 label.f{display:block;font-size:13px;color:var(--mute);margin:12px 0 4px}
 .mono{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-size:13px}
@@ -37,116 +38,202 @@ label.f{display:block;font-size:13px;color:var(--mute);margin:12px 0 4px}
 <body>
 
 <style>
-header{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px max(3vw,14px);background:#1f3fbf;color:#fff}
-header h1{font-size:18px;margin:0 10px 0 0;letter-spacing:.02em}
-header nav{display:flex;background:#0002;border-radius:10px;padding:3px;gap:2px;margin-right:auto}
-header nav a{color:white;text-decoration:none;border-radius:7px;padding:7px 14px;font-size:14px;font-weight:550}
-header nav a[aria-current]{background:white;color:#1f3fbf}
-header :focus-visible{outline-color:white}
-[hidden]{display:none!important}
-body.nai header>:is(#profileSel,#openHistory,#openApi,#openRules),body:not(.nai) #nAccess{display:none}
-@media(max-width:740px){
-  header{gap:8px}
-  header h1{font-size:16px;flex:auto;margin:0}
-  header nav{margin:0}
-  header nav a{padding:7px 10px}
-  header #profileSel{flex:1 1 calc(100% - 200px);min-width:100px;font-size:14px;padding:4px}
-  header .btn{padding:0 9px;font-size:14px}
+[hidden],body.nai #openApi,body:not(.nai) #nAccess{display:none!important}
+header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 14px;background:var(--panel);border-bottom:1px solid var(--line)}
+header::before{content:"✦";color:var(--gold);font-size:25px;margin:0 6px}
+header nav{display:flex;background:var(--bg);border-radius:6px;padding:2px;gap:2px;margin:0 auto}
+header nav a{color:var(--mute);text-decoration:none;border-radius:4px;padding:6px 13px;font-size:14px;font-weight:550;white-space:nowrap}
+header nav a:hover{color:var(--ink)}
+header nav a[aria-current]{color:var(--gold);background:var(--ctrl)}
+header .btn{min-height:34px;font-size:14px}
+@media(max-width:500px){
+  header{padding:10px;gap:4px}
+  header nav a{padding:6px 9px}
+  header .btn{padding:0 9px}
 }
-header select{width:auto;min-width:150px;background:#fff;color:#121316;border:0}
-header .btn{background:transparent;border-color:rgba(255,255,255,.5);color:#fff}
-header .btn:hover{border-color:#fff}
 </style>
 <header>
-  <h1>提示词分析器</h1>
   <nav aria-label="工作区"><a id="tabAnalyze" href="#analyze" aria-current="page">分析</a><a id="tabNai" href="#nai">NAI 生图</a></nav>
   <button class="btn" id="nAccess">生图 API</button>
-  <select id="profileSel" aria-label="规则"></select>
-  <button class="btn" id="openRules">规则库</button>
-  <button class="btn" id="openHistory">历史</button>
-  <button class="btn" id="openApi">API</button>
+  <button class="btn" id="openApi">分析 API</button>
 </header>
 
 <style>
-main{display:grid;grid-template-columns:minmax(0,420px) minmax(0,1fr);gap:18px;padding:18px max(3vw,14px);max-width:1400px;margin:0 auto}
-@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
-.seg{display:flex;flex-wrap:wrap;gap:6px}
-.seg button{min-height:36px;padding:0 12px;border:1px solid var(--line);border-radius:999px;background:transparent;font-size:14px}
-.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-.drop{margin-top:10px;border:1px dashed var(--line);border-radius:10px;padding:12px;display:flex;gap:12px;align-items:center;min-height:64px;color:var(--mute);font-size:14px;cursor:pointer}
-.drop.over{border-color:var(--blue);background:var(--blue-soft)}
-.drop img{width:56px;height:56px;object-fit:cover;border-radius:6px}
-.secthead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:16px 0 8px}
-.secthead h2{font-size:14px;margin:0}
+main{display:grid;grid-template-columns:minmax(0,1fr)}
+.card{background:var(--panel)}
+#aSidebar{display:flex;flex-direction:column;background:var(--panel);border-right:1px solid var(--line);min-height:0}
+#aScroll{padding:12px 13px 16px}
+#aScroll,#aStage,#aHistory,.sheet .sb,#inputText{scrollbar-width:thin;scrollbar-color:#363a58 transparent}
+#aProfile,.secthead,.runrow,.drop,.aToolbar,.rhead,.pblock .ph{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#aProfile select,#srcSel{min-height:36px;padding:5px 8px;background:var(--ctrl);font-weight:600;font-size:14px}
+#aProfile .btn{min-height:36px;flex:none}
+#aEdit{margin-top:14px;padding:10px 11px 8px;background:var(--bg);border:1px solid #242740;border-radius:5px}
+#aEdit:focus-within{border-color:#474c70}
+#modeSeg{display:flex;align-items:center;gap:3px}
+#modeSeg button{flex:auto;min-height:30px;font-size:13px;font-weight:600;padding:4px;border:none;border-radius:4px;background:transparent;color:var(--mute);white-space:nowrap}
+#modeSeg button:hover,#modeSeg button[aria-pressed=true]{color:var(--ink);background:var(--ctrl)}
+#aEdit .cField #inputText{height:clamp(125px,100dvh - 704px,390px);min-height:115px}
+.aToolbar{border-top:1px solid #20233a;padding-top:6px;color:var(--mute);font-size:12px}
+.aToolbar .btn,.secthead .btn{padding:0 7px;min-height:28px;font-size:12px}
+.aToolbar>span{padding-left:4px}
+.drop{margin:12px 0 0;border:1px dashed #424661;border-radius:6px;padding:10px;min-height:58px;justify-content:center;gap:10px;font-size:13px;cursor:pointer;color:var(--mute)}
+.drop.over,.drop:hover{border-color:var(--gold);color:var(--gold);background:var(--ctrl)}
+.drop svg{height:21px;width:21px}
+.drop img{width:50px;height:50px;display:block;object-fit:cover;border-radius:4px}
+#dropThumb:empty,.drop:has(img) svg{display:none}
+.aGroup{margin-top:14px;border:1px solid var(--line);border-radius:6px;padding:8px 10px 11px}
+.secthead{margin-bottom:6px}
+.secthead h2{font-size:14px;margin:0;font-weight:600}
+.secthead small{font-size:12px;color:var(--mute);font-weight:500;margin-left:6px}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
-.chip{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:transparent;font-size:14px}
-.chip[aria-pressed=true]{background:var(--blue-soft);border-color:var(--blue);color:var(--blue);font-weight:600}
-.chip .x{opacity:.5}
-.presets .chip{border-style:dashed;min-height:32px;font-size:13px}
-.runrow{display:flex;gap:8px;margin-top:16px;align-items:center}
-.runrow .btn.pri{flex:1;min-height:46px;font-size:16px}
-#status{font-size:13px;margin-top:8px;min-height:20px}
+.chip{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:33px;padding:4px 11px;border:1px solid #343852;border-radius:5px;background:transparent;color:var(--mute);font-size:13px;overflow-wrap:anywhere}
+.chip[aria-pressed=true]{background:#2c304b;border-color:#424966;color:var(--gold);font-weight:600}
+button.chip:hover{border-color:var(--gold);color:var(--gold)}
+#catChips{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+#catChips .chip{padding:4px}
+.presets .chip{min-height:30px;padding:3px 9px;font-size:12px}
+.presets .chip[aria-pressed=false]{background:var(--ctrl);color:#d2d5e7;border-color:transparent}
+.presets .chip:hover{border-color:var(--gold)}
+#aFooter{padding:10px 13px;border-top:1px solid var(--line);background:var(--panel)}
+.runrow .btn{font-size:14px;font-weight:600}
+#runBtn{flex:1}
+#status{color:var(--mute);font-size:12px;overflow-wrap:anywhere;max-height:58px;overflow:auto}
+#status:not(:empty){margin-top:6px}
 #status.err{color:var(--warn)}
+#aStage{background:var(--stage);padding:12px 16px;display:flex;flex-direction:column;min-height:0;overflow:auto}
+#aEmpty{margin:auto 0;width:100%;text-align:center;padding-bottom:14px}
+#examples{width:100%}
+#aStage #nWelcome p{margin-bottom:0}
+body.nai .aIntro,body:not(.nai) .nIntro{display:none}
+#aBack{margin:18px auto 0}
+#result{width:min(100%,1000px);margin:0 auto;padding:clamp(4px,1.4vw,25px) 0 20px;overflow-wrap:anywhere;container-type:inline-size}
+.rhead{flex-wrap:wrap;padding-bottom:4px}
+.rhead h2{font-size:18px;margin:0;color:var(--gold)}
+.rhead time{font-size:12px;color:var(--mute)}
+.rhead .aTools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.cat,.pblock,.notes{margin-top:12px;padding:14px 16px;background:var(--panel);border:1px solid var(--line);border-radius:7px}
+.cat h3,.pblock .ph{margin:0 0 7px;font-size:14px;font-weight:600;color:var(--gold)}
+.item{display:grid;grid-template-columns:1.1fr .85fr 1.6fr;gap:12px;padding:9px 0;font-size:14px;border-top:1px solid var(--line)}
+.item:last-child{padding-bottom:0}
+.item .en,.pblock pre{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-size:14px;color:#e2e5ff}
+.item .note{color:var(--mute)}
+@container(max-width:580px){
+  .item{grid-template-columns:1.2fr 1fr;gap:4px 12px}
+  .item .note{grid-column:1/-1;font-size:13px}
+  .item .note:empty{display:none}
+  .cat,.pblock,.notes{padding:10px}
+}
+.pblock pre{margin:0;padding:12px;background:var(--code);border-radius:5px;white-space:pre-wrap;line-height:1.65}
+.confirm{margin-top:14px;padding:12px 14px;border-left:3px solid var(--gold);background:var(--blue-soft);border-radius:0 6px 6px 0;font-size:14px}
+.notes{font-size:14px;white-space:pre-wrap}
+#result details{margin-top:12px;font-size:13px;color:var(--mute)}
+#result summary{cursor:pointer}
+#result details pre{white-space:pre-wrap;font-size:13px}
+#aRecents{display:grid;gap:7px;margin-top:9px}
+#openHistory{width:100%;padding:0 4px}
+.aRecent{background:var(--bg);border:1px solid transparent;border-radius:5px;padding:7px;text-align:left;display:flex;flex-direction:column;gap:5px;font-size:12px;width:100%}
+.aRecent[aria-current],.aRecent:hover{border-color:var(--gold)}
+.aRecent span{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.aRecent img{width:100%;max-height:110px;object-fit:cover;border-radius:3px}
+.aRecent small{color:var(--mute);font-size:11px}
+@media(min-width:861px){
+  #aSidebar{padding-top:var(--top)}
+  #aScroll{flex:1;overflow:auto;min-height:0}
+  #aHistorySmall{display:none}
+  #aStage #nGallery{width:min(94%,75dvh,max(275px,94dvh - 198px),825px)}
+}
+@media(min-width:861px) and (max-height:835px){
+  #aScroll{padding-top:8px;padding-bottom:8px}
+  #aEdit,.aGroup,.drop{margin-top:8px}
+  .aGroup{padding:5px 9px 8px}
+  .drop{min-height:42px;padding:7px}
+  #catChips .chip{min-height:30px}
+  #aEdit .cField #inputText{height:clamp(120px,100dvh - 645px,190px)}
+}
+@media(max-width:860px){
+  #aScroll,#aFooter,#aStage{padding:10px 12px}
+  #aSidebar{border:0}
+  #aEdit .cField #inputText{height:175px}
+  #aProfile select,#srcSel,.sheet :is(input,select,textarea){font-size:16px}
+  #aRecents{display:flex;overflow-x:auto}
+  .aRecent{flex:0 0 120px}
+  #aStage{overflow:visible}
+}
+@media(max-width:370px){
+  #aScroll{padding:8px}
+  #aEdit{padding:7px}
+  #modeSeg button{font-size:12px;padding:3px 1px}
+  #aProfile{gap:4px}
+  #aProfile .btn{padding:0 7px}
+  #catChips .chip{padding-inline:1px;font-size:12px}
+}
 </style>
 <main id="analyzer">
-<section class="card" aria-label="输入">
-  <div class="seg" id="modeSeg"></div>
-  <div id="convertRow" hidden>
-    <label class="f" for="srcSel">原提示词是为哪个模型写的</label>
-    <select id="srcSel"></select>
+<section id="aSidebar" aria-label="提示词分析">
+  <div id="aScroll">
+    <div id="aProfile">
+      <select id="profileSel" aria-label="分析规则"></select>
+      <button class="btn sm" id="openRules">规则库</button>
+      <button class="btn sm" id="aHistorySmall">历史</button>
+    </div>
+    <div id="convertRow" hidden>
+      <label class="f" for="srcSel">原提示词使用的模型</label>
+      <select id="srcSel"></select>
+    </div>
+    <div id="aEdit">
+      <div id="modeSeg" role="group" aria-label="分析模式"></div>
+      <div class="cField">
+        <div class="cInk" aria-hidden="true"></div>
+        <textarea id="inputText" rows="8" aria-label="提示词或补充说明" placeholder="粘贴提示词，或为参考图补充分析要求…" spellcheck="false"></textarea>
+      </div>
+      <div class="aToolbar">
+        <span id="aCount">0 字符</span>
+        <div><button class="btn sm ghost" id="aSamples">示例</button><button class="btn sm ghost" id="aClear">清空输入</button></div>
+      </div>
+    </div>
+    <div class="drop" id="drop" tabindex="0" role="button" aria-label="上传参考图" title="需要支持图像的分析模型">
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M20 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h8M3 17l5-5 4 4 3-3 5 5M19 2v7m-3.5-3.5h7"/><circle cx="10" cy="8" r="1.2"/></svg>
+      <span id="dropThumb"></span>
+      <span id="dropText"></span>
+      <button class="btn sm ghost" id="clearImg" hidden>移除</button>
+    </div>
+    <input type="file" id="fileIn" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+    <section class="aGroup">
+      <div class="secthead"><h2>分析分类<small id="catCount"></small></h2>
+        <span><button class="btn sm ghost" id="allCats">全选</button><button class="btn sm ghost" id="noCats">清空</button></span></div>
+      <div class="chips" id="catChips"></div>
+    </section>
+    <section class="aGroup">
+      <div class="secthead"><h2>预设组合</h2><button class="btn sm ghost" id="savePreset">＋ 存为预设</button></div>
+      <div class="chips presets" id="presetChips"></div>
+    </section>
   </div>
-  <label class="f" for="inputText">提示词 / 补充说明</label>
-  <textarea id="inputText" rows="9" placeholder="粘贴要分析的提示词；分析图片时可以在这里写补充要求"></textarea>
-  <div class="drop" id="drop" tabindex="0" role="button" aria-label="上传参考图">
-    <span id="dropThumb"></span>
-    <span id="dropText">点击或拖入参考图（可选，需要支持图像的模型）</span>
-    <button class="btn sm ghost" id="clearImg" hidden>移除</button>
+  <div id="aFooter">
+    <div class="runrow">
+      <button class="btn pri" id="runBtn">开始分析</button>
+      <button class="btn" id="sendInput" title="把输入框中的文字带到 NAI，不会立即生成">送到生图 →</button>
+    </div>
+    <div id="status" role="status"></div>
   </div>
-  <input type="file" id="fileIn" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
-
-  <div class="secthead"><h2>要哪些分类</h2>
-    <span><button class="btn sm ghost" id="allCats">全选</button> <button class="btn sm ghost" id="noCats">清空</button></span></div>
-  <div class="chips" id="catChips"></div>
-  <div class="secthead"><h2>预设组合</h2><button class="btn sm ghost" id="savePreset">存为预设</button></div>
-  <div class="chips presets" id="presetChips"></div>
-
-  <div class="runrow">
-    <button class="btn pri" id="runBtn">开始分析</button>
-    <button class="btn" id="sendInput" title="把输入框中的文字带到 NAI，不会立即生成">送到生图</button>
-  </div>
-  <div id="status" role="status"></div>
 </section>
-
-<style>
-#result .empty{color:var(--mute);padding:40px 10px;text-align:center}
-.rhead{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px}
-.rhead h2{font-size:16px;margin:0}
-.cat{border-top:1px solid var(--line);padding:12px 0}
-.cat h3{margin:0 0 8px;font-size:14px;color:var(--blue)}
-.item{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.8fr) minmax(0,1.6fr);gap:10px;padding:6px 0;font-size:14px;border-bottom:1px dashed var(--line)}
-.item:last-child{border-bottom:0}
-.item .en{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-size:13px;overflow-wrap:anywhere}
-.item .note{color:var(--mute)}
-@media(max-width:600px){.item{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.item .note{grid-column:1/-1}}
-.pblock{margin-top:14px}
-.pblock .ph{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;font-size:13px;font-weight:600}
-.pblock pre{margin:0;padding:12px;background:var(--code);border:1px solid var(--line);border-radius:8px;white-space:pre-wrap;overflow-wrap:anywhere;font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-size:13px;line-height:1.55}
-.confirm{margin-top:16px;padding:12px 14px;border-left:4px solid var(--blue);background:var(--blue-soft);border-radius:0 8px 8px 0;font-size:14px}
-.notes{margin-top:12px;font-size:14px;white-space:pre-wrap}
-details.think{margin-top:12px;font-size:13px;color:var(--mute)}
-details.think pre{white-space:pre-wrap;font-size:12px}
-details.raw pre{white-space:pre-wrap;font-size:12px}
-</style>
-<section class="card" id="result" aria-live="polite">
-  <div class="empty">分析结果会显示在这里。<br>先在右上角「API」里填好分析用的 Key，再选规则和分类。<br>只想画图？<a href="#nai" style="color:var(--blue)">直接进入 NAI 生图</a>，无需分析用的 Key。</div>
+<section id="aStage" aria-label="示例与分析结果">
+  <div id="aEmpty">
+    <button id="aBack" class="btn sm" hidden>返回分析结果</button>
+  </div>
+  <div id="result" aria-live="polite" hidden></div>
 </section>
+<aside id="aHistory" aria-label="分析历史">
+  <button id="aHistoryTab" aria-expanded="true" aria-controls="aHistoryContent">History ▸</button>
+  <div id="aHistoryContent">
+    <button class="btn sm" id="openHistory">全部历史</button>
+    <div id="aRecents"></div>
+    <p id="aHistoryEmpty">分析记录<br>会显示在这里</p>
+  </div>
+</aside>
 </main>
 <style>
 #studio{grid-template-columns:minmax(0,462px) minmax(0,1fr);align-items:start;gap:16px}
 #studio button:disabled,#studio :disabled{opacity:.55;cursor:default}
-.btn.pri,#studio .btn.pri,#sendResult{background:#2042c5;color:white;border-color:#2042c5}
-#studio .btn.pri:hover,#sendResult:hover{background:#1534a4}
 #studio select,#studio input[type=number],#studio textarea,dialog select,dialog input{background:var(--bg);border-radius:8px}
 #studio input[type=number]{min-height:40px;border:1px solid var(--line);padding:8px 10px;font-size:16px;width:100%}
 #studio input:disabled,#studio select:disabled{color:var(--mute)}
@@ -231,8 +318,6 @@ dialog.nModal label.check{margin-top:8px}
   #nStageHead{gap:4px}
 }
 @media(max-width:500px){
-  header{gap:7px}
-  body.nai header h1{font-size:15px}
   #studio .nSize{grid-template-columns:1.4fr 1fr 1fr}
   #studio .nBar label.f{font-size:12px}
   #nAdvanced summary span{font-size:12px}
@@ -243,8 +328,6 @@ dialog.nModal label.check{margin-top:8px}
   #nProduced .nBar{gap:1px}
 }
 @media(max-width:370px){
-  body.nai header h1{display:none}
-  body.nai header nav{margin-right:auto}
   #nTools h2{font-size:14px}
   #nTools .nLine{gap:5px}
   #nAdvanced summary span{display:none}
@@ -254,24 +337,12 @@ dialog.nModal label.check{margin-top:8px}
 </style>
 <style>
 /* 生图工作区 */
-body.nai{color-scheme:dark;--bg:#0e1020;--panel:#191b30;--ink:#f5f6ff;--mute:#a5a8c0;--line:#292c46;--blue:#f6eab5;--blue-soft:#2c304c;--warn:#ff9a9e;--code:#0d0f1e;--gold:#f6eab5;--ctrl:#23263f}
-body.nai header{background:#14162a;border-bottom:1px solid var(--line);padding:9px 16px}
-body.nai header h1{font-size:16px}
-body.nai header nav{background:#0e1021;padding:2px;border-radius:6px}
-body.nai header nav a{color:var(--mute);border-radius:4px;padding:6px 13px}
-body.nai header nav a[aria-current]{color:var(--gold);background:var(--ctrl)}
-body.nai .btn{background:var(--ctrl);border:1px solid transparent;border-radius:5px;color:var(--ink)}
-body.nai .btn:hover{background:#303451;border-color:#424866}
-body.nai .btn.danger{color:var(--warn)}
-body.nai .btn.pri,body.nai #studio .btn.pri{background:var(--gold);color:#17192f;border-color:transparent;font-weight:650}
-body.nai .btn.pri:hover,body.nai #studio .btn.pri:hover{background:#fff5cd}
-body.nai #nAccess{min-height:34px;font-size:14px}
 body.nai #studio{grid-template-columns:398px minmax(0,1fr);max-width:none;padding:0;gap:0;align-items:stretch}
 body.nai #studio .card{border-radius:0;border:0}
 #studio #nSidebar{padding:14px 14px 0;min-height:calc(100dvh - 58px);border-right:1px solid var(--line)}
 #studio #nTools h2{font-size:14px}
 #nTools .nLine{gap:6px}
-#studio :is(input[type=number],input[type=search],select,textarea),body.nai dialog :is(input,textarea,select){border-radius:4px;border:1px solid var(--line);min-height:36px;padding:6px 8px}
+#studio :is(input[type=number],input[type=search],select,textarea),dialog :is(input,textarea,select){border-radius:4px;border:1px solid var(--line);min-height:36px;padding:6px 8px}
 #studio select{font-size:14px}
 #nCompose{position:relative;margin:14px -4px 0;padding:10px;background:var(--bg);border:1px solid #242740;border-radius:5px}
 #nCompose>.nBar:first-child{flex-wrap:nowrap;gap:0}
@@ -285,18 +356,18 @@ body.nai #studio .card{border-radius:0;border:0}
 #cActions button{font-size:12px;font-weight:500;min-height:30px}
 #nClear{color:var(--mute)}
 #nCompose #nAddChar{min-height:30px}
-#nSidebar .cField{position:relative;isolation:isolate;margin:4px 0 0;background:var(--bg);border-radius:4px}
+.cField{position:relative;isolation:isolate;margin:4px 0 0;background:var(--bg);border-radius:4px}
 #nSidebar .cField:has(textarea[hidden]){display:none}
-#nSidebar .cField textarea,#nSidebar .cInk{
+:is(#aEdit,#nSidebar) .cField :is(textarea,.cInk){
   display:block;width:100%;font:500 15px/1.68 system-ui,-apple-system,"Microsoft YaHei",sans-serif;
   padding:4px 3px;margin:0;letter-spacing:normal;word-spacing:normal;tab-size:4;
   white-space:pre-wrap;word-break:break-word;overflow-wrap:break-word;border:none;outline:none;
   background:transparent;scrollbar-width:thin;scrollbar-color:#30334c transparent
 }
-#nSidebar .cField textarea{position:relative;caret-color:var(--gold);border-radius:0;resize:vertical;overflow:auto}
-#nSidebar .cField textarea:focus{box-shadow:inset 0 -1px #444963}
+:is(#aEdit,#nSidebar) .cField textarea{position:relative;caret-color:var(--gold);border-radius:0;resize:vertical;overflow:auto}
+:is(#aEdit,#nSidebar) .cField textarea:focus{box-shadow:inset 0 -1px #444963}
 #nSidebar .cField textarea:is(#nBase,#nNeg){height:clamp(210px,30vh,410px);min-height:125px}
-#nSidebar .cInk{position:absolute;left:0;top:0;pointer-events:none;overflow:hidden;color:transparent;user-select:none}
+.cField .cInk{position:absolute;left:0;top:0;pointer-events:none;overflow:hidden;color:transparent;user-select:none}
 .cInk span{border-radius:2px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
 .cInk .up{background:#612113}.cInk .down{background:#044078}.cInk .end{background:#075126}
 .cInk .macro{background:#534474}.cInk .invalid{background:#8d2842}.cInk .random{background:#225557}
@@ -371,14 +442,12 @@ body.nai #studio .card{border-radius:0;border:0}
   #nGenerate{position:static}
   #cPanel{position:relative;left:auto;top:auto;width:100%;margin:6px 0 12px;padding:12px;max-height:60dvh}
   #cListTab{min-height:295px}
-  #nSidebar .cField textarea,#nSidebar .cInk{font-size:16px}
+  :is(#aEdit,#nSidebar) .cField :is(textarea,.cInk){font-size:16px}
   #nSidebar .cField textarea:is(#nBase,#nNeg){height:210px}
   #cPanel .cTools input,#cPanel .cDest select{font-size:16px}
   #studio .nSmall{font-size:12px}
 }
 @media(max-width:410px){
-  body.nai header{padding:9px 10px}
-  body.nai header nav a{padding:6px 10px}
   #nCompose #nPromptTabs button{font-size:12px;padding:5px 4px}
   #cIcons button{width:28px}
   #nSettingsBody label.f{font-size:12px}
@@ -393,11 +462,6 @@ body.nai #studio .card{border-radius:0;border:0}
 </style>
 <style>
 /* NovelAI 工作区：编辑、画布、会话历史独立滚动 */
-body.nai{--sidebar:410px;--rail:138px;--top:59px;--gold:#f6efbf}
-body.nai header h1{display:none}
-body.nai header{background:#191b30;padding:10px 14px;gap:8px}
-body.nai header::before{content:"✦";color:var(--gold);font-size:25px;margin:0 6px}
-body.nai header nav{margin:0 auto}
 body.nai #studio{background:#141629}
 #studio #nSidebar{background:#191b30;padding:0;display:flex;flex-direction:column;min-height:0}
 #nScroll{padding:12px 13px 16px;scrollbar-width:thin;scrollbar-color:#292c46 transparent}
@@ -463,7 +527,7 @@ body.nai #studio{background:#141629}
 #nSidebar #nGenerate p{font-size:11px;margin-top:3px!important}
 #nGenerate .nButton{font-size:11px}
 #nStatus{margin:0;font-size:12px;max-height:54px;overflow:auto}
-#studio #nStage{background:#14162b;display:flex;flex-direction:column;align-items:stretch;position:static;padding:12px 16px;min-height:0}
+#studio #nStage{background:var(--stage);display:flex;flex-direction:column;align-items:stretch;position:static;padding:12px 16px;min-height:0}
 #nStageArea{flex:1;display:flex;align-items:center;justify-content:center;overflow:visible;border:none;min-height:auto}
 #nEmpty{width:100%;padding:0;display:flex;flex-direction:column;gap:0}
 #nWelcome{position:relative;text-align:center;width:min(100%,700px);margin:0 auto 14px;padding:38px 0 12px}
@@ -479,22 +543,22 @@ body.nai #studio{background:#141629}
 #nImportAlt{margin:16px auto 0}
 #nPicture{max-height:calc(100dvh - 180px)}
 #nReview{font-size:13px}
-#nHistory{background:var(--panel);border-left:1px solid var(--line);overflow:auto;scrollbar-width:thin}
-#nHistoryTab{border:none;background:var(--panel);color:white;font-weight:600;font-size:13px;width:100%;height:var(--top);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:1}
-#nHistoryTab:hover{color:var(--gold)}
-#nHistoryContent{padding:10px}
-#nHistory p{font-size:12px;color:var(--mute);text-align:center;margin:10px 0}
+:is(#nHistory,#aHistory){background:var(--panel);border-left:1px solid var(--line);overflow:auto;scrollbar-width:thin}
+:is(#nHistoryTab,#aHistoryTab){border:none;background:var(--panel);color:white;font-weight:600;font-size:13px;width:100%;height:var(--top);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:1}
+:is(#nHistoryTab,#aHistoryTab):hover{color:var(--gold)}
+:is(#nHistoryContent,#aHistoryContent){padding:10px}
+:is(#nHistory,#aHistory) p{font-size:12px;color:var(--mute);text-align:center;margin:10px 0}
 #nHistoryEmpty+p{display:none}
 #nStrip{margin:0;flex-direction:column;gap:6px}
 #nStrip button{flex:auto;width:100%}
 #nStrip img{width:100%;height:auto;max-height:180px}
 #cPanel{position:fixed;top:var(--panelTop,150px);left:calc(var(--sidebar) - 6px);width:min(382px,calc(100vw - var(--sidebar) - 8px));max-height:min(72dvh,calc(100dvh - var(--panelTop,150px) - 12px));border:1px solid #282b46;box-shadow:0 0 0 11px #0d1021b3,0 12px 38px #0005}
 @media(min-width:861px){
-  body.nai{overflow:hidden}
-  body.nai header{position:fixed;left:0;top:0;width:var(--sidebar);height:var(--top);border-right:1px solid var(--line);z-index:3}
-  body.nai #studio{grid-template-columns:var(--sidebar) minmax(0,1fr) var(--rail);height:100dvh;grid-template-rows:100%;overflow:hidden}
-  body.nai #studio.compactHistory{--rail:44px}
-  #studio.compactHistory #nHistoryTab{writing-mode:vertical-lr;height:116px}
+  body{overflow:hidden}
+  header{position:fixed;left:0;top:0;width:var(--sidebar);height:var(--top);border-right:1px solid var(--line);z-index:3}
+  body.nai #studio,#analyzer{grid-template-columns:var(--sidebar) minmax(0,1fr) var(--rail);height:100dvh;grid-template-rows:100%;overflow:hidden}
+  main.compactHistory{--rail:44px}
+  main.compactHistory :is(#nHistoryTab,#aHistoryTab){writing-mode:vertical-lr;height:116px}
   #studio #nSidebar{padding-top:var(--top)}
   #nScroll{min-height:0;overflow:auto;flex:1}
   #nSettings{flex:0 0 auto;max-height:49dvh;overflow:auto;scrollbar-width:thin;border-top:1px solid var(--line)}
@@ -503,14 +567,12 @@ body.nai #studio{background:#141629}
   #nStageHead{flex-shrink:0}
 }
 @media(min-width:861px) and (max-width:1100px){
-  body.nai{--sidebar:360px;--rail:96px}
+  :root{--sidebar:360px;--rail:96px}
   #nCompose #nPromptTabs button{font-size:12px}
   #cIcons button{width:27px}
   #nWelcome svg{opacity:.32}
 }
 @media(max-width:860px){
-  body.nai header{display:flex;flex-wrap:nowrap;justify-content:space-between}
-  body.nai header nav{margin:0 auto}
   body.nai #studio{grid-template-columns:1fr}
   #nScroll{padding:10px 12px 2px}
   #nSettings{margin-top:10px}
@@ -520,7 +582,7 @@ body.nai #studio{background:#141629}
   #nGallery{width:98%}
   #nWelcome svg{opacity:.25}
   #nWelcome{padding-top:16px}
-  #nHistoryTab{height:38px}
+  :is(#nHistoryTab,#aHistoryTab){height:38px}
   #nStrip{flex-direction:row;overflow-x:auto}
   #nStrip button{flex:0 0 75px}
   #nStrip img{height:90px}
@@ -648,16 +710,25 @@ body.nai #studio{background:#141629}
     </div>
     <div id="nStageArea">
       <div id="nEmpty">
+        <div id="examples">
         <div id="nWelcome">
           <svg viewBox="0 0 500 112" preserveAspectRatio="xMidYMid meet" fill="currentColor" aria-hidden="true"><defs><path id="spark" d="M0 -16 Q1 -2 13 0 Q1 2 0 16 Q-1 2 -13 0 Q-1 -2 0 -16"/></defs>
             <g fill="#1c2039"><use href="#spark" transform="translate(31 56)"/><use href="#spark" transform="translate(83 18) scale(.85)"/><use href="#spark" transform="translate(78 86) scale(1.6)"/><use href="#spark" transform="translate(464 40)"/><use href="#spark" transform="translate(435 79) scale(1.55)"/></g>
             <use href="#spark" transform="translate(97 45) scale(.58) rotate(12)"/><use href="#spark" transform="translate(127 28) rotate(-17)"/><use href="#spark" transform="translate(366 27) scale(.5)"/><use href="#spark" transform="translate(396 37) rotate(14)"/>
           </svg>
-          <h2>Get Started</h2>
-          <p>从示例画廊寻找灵感</p>
-          <p>点击图片载入提示词，或拖入 NAI 原图</p>
+          <div class="nIntro">
+            <h2>Get Started</h2>
+            <p>从示例画廊寻找灵感</p>
+            <p>点击图片载入提示词，或拖入 NAI 原图</p>
+          </div>
+          <div class="aIntro">
+            <h2>Prompt Analyzer</h2>
+            <p>选择示例或粘贴自己的提示词</p>
+            <p>选好分类后开始分析，结果可直接送到生图页</p>
+          </div>
         </div>
         <div id="nGallery" aria-label="示例提示词"></div>
+        </div>
         <button class="btn sm" id="nImportAlt">导入原图设置</button>
       </div>
       <img id="nPicture" alt="NovelAI 生成结果，点击放大" hidden tabindex="0" role="button">
@@ -669,7 +740,7 @@ body.nai #studio{background:#141629}
     <details id="nReview"><summary>实际提示词 · 下次生成</summary><pre class="mono" id="nReviewText"></pre></details>
   </section>
   <aside id="nHistory" aria-label="生成历史">
-    <button id="nHistoryTab" aria-expanded="true" aria-controls="nStrip">History ▸</button>
+    <button id="nHistoryTab" aria-expanded="true" aria-controls="nHistoryContent">History ▸</button>
     <div id="nHistoryContent">
       <p id="nHistoryEmpty">生成的图片<br>会显示在这里</p>
       <div id="nStrip"></div>
@@ -771,11 +842,11 @@ body.nai #studio{background:#141629}
 <style>
 .ov{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;z-index:20}
 .ov.open{display:block}
-.sheet{position:fixed;top:0;right:0;bottom:0;width:min(560px,100%);background:var(--bg);z-index:21;transform:translateX(105%);transition:transform .2s;display:flex;flex-direction:column}
-.sheet.open{transform:none}
+.sheet{position:fixed;top:0;right:0;bottom:0;width:min(560px,100%);visibility:hidden;background:var(--panel);border-left:1px solid var(--line);z-index:21;transform:translateX(105%);transition:transform .2s;display:flex;flex-direction:column}
+.sheet.open{visibility:visible;transform:none}
 .sheet .sh{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 16px;border-bottom:1px solid var(--line)}
-.sheet .sh h2{margin:0;font-size:16px}
-.sheet .sb{overflow:auto;padding:14px 16px 40px;flex:1}
+.sheet .sh h2{margin:0;font-size:16px;color:var(--gold)}
+.sheet .sb{overflow:auto;padding:14px 16px 40px;flex:1;overflow-wrap:anywhere}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .row > *{flex:1 1 140px}
 .row .btn{flex:0 0 auto}
@@ -824,9 +895,9 @@ body.nai #studio{background:#141629}
 
 <!-- API -->
 <aside class="sheet" id="apiSheet" aria-label="API 设置">
-  <div class="sh"><h2>API 设置</h2><button class="btn sm" data-close>关闭</button></div>
+  <div class="sh"><h2>分析 API 设置</h2><button class="btn sm" data-close>关闭</button></div>
   <div class="sb">
-    <label class="f" for="apiProv">使用哪个</label>
+    <label class="f" for="apiProv">服务商</label>
     <select id="apiProv">
       <option value="anthropic">Anthropic（Claude）</option>
       <option value="openai">OpenAI</option>
@@ -850,7 +921,7 @@ body.nai #studio{background:#141629}
 .hbar{display:flex;gap:8px;flex-wrap:wrap}
 .hbar > input{flex:1 1 180px}.hbar > select{flex:0 1 150px}
 .hgroup{margin:18px 0 6px;font-size:12px;color:var(--mute);font-weight:600}
-.hitem{display:flex;gap:10px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);margin-bottom:8px;align-items:flex-start}
+.hitem{display:flex;gap:10px;padding:10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);margin-bottom:8px;align-items:flex-start}
 .hthumb{width:64px;height:64px;flex:none;border-radius:8px;background:var(--blue-soft);color:var(--blue);display:flex;align-items:center;justify-content:center;font-size:11px;overflow:hidden;text-align:center;padding:4px;cursor:pointer}
 .hthumb img{width:100%;height:100%;object-fit:cover}
 .hmeta{flex:1}
@@ -879,9 +950,9 @@ body.nai #studio{background:#141629}
 <style>
 .dlg{position:fixed;inset:0;display:none;align-items:center;justify-content:center;z-index:30;background:rgba(0,0,0,.45);padding:16px}
 .dlg.open{display:flex}
-.dlg .box{background:var(--bg);border-radius:12px;padding:18px;width:min(420px,100%)}
+.dlg .box{background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow-wrap:anywhere;padding:18px;width:min(420px,100%)}
 .dlg .box p{margin:0 0 12px}
-#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:8px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:40}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--gold);color:var(--bg);text-align:center;width:max-content;max-width:90vw;overflow-wrap:anywhere;padding:8px 14px;border-radius:8px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:40}
 #toast.show{opacity:1}
 </style>
 <div class="dlg" id="dlg"><div class="box">
@@ -1072,6 +1143,7 @@ function selectedCats(){
 function setCats(list){ state.cats[curProfile().id] = list; saveState(); renderCats(); }
 function renderCats(){
   const p = curProfile(), sel = selectedCats();
+  $('#catCount').textContent = sel.length + ' / ' + p.categories.length;
   $('#catChips').innerHTML = p.categories.map(c => `<button class="chip" data-cat="${esc(c)}" aria-pressed="${sel.includes(c)}">${esc(c)}</button>`).join('');
   const same = (a, b) => a.length === b.length && a.every(x => b.includes(x));
   $('#presetChips').innerHTML = (p.presets || []).map((pr, i) => `<button class="chip" data-preset="${i}" aria-pressed="${same(pr.cats.filter(c => p.categories.includes(c)), sel)}">${esc(pr.name)}</button>`).join('') || '<span class="muted" style="font-size:13px">还没有预设</span>';
@@ -1079,7 +1151,7 @@ function renderCats(){
 function renderModes(){
   $('#modeSeg').innerHTML = MODES.map(m => `<button data-mode="${m.id}" aria-pressed="${state.mode === m.id}" title="${esc(m.desc)}">${m.name}</button>`).join('');
   $('#convertRow').hidden = state.mode !== 'convert';
-  $('#runBtn').textContent = {analyze:'开始分析', extract:'开始提取', translate:'开始翻译', optimize:'开始优化', convert:'开始转换'}[state.mode];
+  $('#runBtn').textContent = busy ? '分析中…' : {analyze:'开始分析', extract:'开始提取', translate:'开始翻译', optimize:'开始优化', convert:'开始转换'}[state.mode];
 }
 $('#modeSeg').onclick = e => { const b = e.target.closest('[data-mode]'); if(!b) return; state.mode = b.dataset.mode; saveState(); renderModes(); };
 $('#catChips').onclick = e => {
@@ -1098,11 +1170,59 @@ $('#savePreset').onclick = async () => {
 $('#profileSel').onchange = e => { state.profileId = e.target.value; saveState(); renderCats(); };
 $('#srcSel').onchange = e => { state.srcId = e.target.value; saveState(); };
 
+// 分析和生图使用相同的权重颜色。片段引用只在生图编辑器中校验。
+function promptMarkup(value,knownMacro){
+  const text=String(value??'');
+  let pos=0,html='';
+  const syntax=/!macro:[^!\n]+!|\|\|[^]*?\|\||-?(?:\d*\.)?\d+::(?:(?!::)[^\n])*::/g;
+  for(const m of text.matchAll(syntax)){
+    const str=m[0], kind=str.startsWith('!') ? (!knownMacro || knownMacro(str)?'macro':'invalid') :
+      str.startsWith('||')?'random':parseFloat(str)>=1?'up':'down';
+    const weighted=kind==='up'||kind==='down';
+    html+=esc(text.slice(pos,m.index))+`<span class="${kind}">${esc(weighted?str.slice(0,-2):str)}</span>`+
+      (weighted?'<span class="end">::</span>':'');
+    pos=m.index+str.length;
+  }
+  return html+esc(text.slice(pos));
+}
+function paintPrompt(t,knownMacro){
+  const ink=t.previousElementSibling;
+  if(!ink?.classList.contains('cInk') || !t.clientWidth || t.hidden) return false;
+  const changed=ink.dataset.source!==t.value;
+  if(changed){
+    ink.innerHTML=promptMarkup(t.value,knownMacro)+'\n';
+    ink.dataset.source=t.value;
+  }
+  ink.style.width=t.clientWidth+'px';
+  ink.style.height=t.clientHeight+'px';
+  ink.scrollTop=t.scrollTop;
+  ink.scrollLeft=t.scrollLeft;
+  return changed;
+}
+const analysisInput=$('#inputText');
+new ResizeObserver(()=>paintPrompt(analysisInput)).observe(analysisInput);
+analysisInput.addEventListener('scroll',()=>paintPrompt(analysisInput));
+function countInput(){
+  paintPrompt(analysisInput);
+  $('#aCount').textContent = Array.from($('#inputText').value).length.toLocaleString() + ' 字符';
+}
+function focusInput(){
+  $('#aScroll').scrollTop = 0;
+  if(matchMedia('(max-width:860px)').matches) window.scrollTo(0,0);
+  $('#inputText').focus({preventScroll:true});
+}
+$('#inputText').oninput = countInput;
+$('#aClear').onclick = async () => {
+  if($('#inputText').value && !await ask('清空输入框中的提示词？参考图会保留。')) return;
+  $('#inputText').value = '';
+  countInput();
+  focusInput();
+};
 /* 图片 */
 let image = null; // {dataUrl, mime}
 function renderImg(){
   $('#dropThumb').innerHTML = image ? `<img src="${image.dataUrl}" alt="参考图">` : '';
-  $('#dropText').textContent = image ? '已添加参考图' : '点击或拖入参考图（可选，需要支持图像的模型）';
+  $('#dropText').textContent = image ? '已添加参考图' : '点击、拖入或粘贴参考图（可选）';
   $('#clearImg').hidden = !image;
 }
 async function takeImage(file){
@@ -1113,7 +1233,7 @@ async function takeImage(file){
   renderImg();
 }
 $('#drop').onclick = e => { if(e.target.id === 'clearImg') return; $('#fileIn').click(); };
-$('#drop').onkeydown = e => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); $('#fileIn').click(); } };
+$('#drop').onkeydown = e => { if(e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')){ e.preventDefault(); $('#fileIn').click(); } };
 $('#fileIn').onchange = e => { takeImage(e.target.files[0]); e.target.value = ''; };
 $('#clearImg').onclick = e => { e.stopPropagation(); image = null; renderImg(); };
 ['dragover','dragenter'].forEach(t => $('#drop').addEventListener(t, e => { e.preventDefault(); $('#drop').classList.add('over'); }));
@@ -1201,36 +1321,50 @@ let busy = false;
 $('#runBtn').onclick = run;
 async function run(){
   if(busy) return;
-  const p = curProfile(), cats = selectedCats(), text = $('#inputText').value;
-  const st = $('#status'); st.className = '';
+  const p = curProfile(), cats = selectedCats(), text = $('#inputText').value, mode = state.mode, ref = image;
+  const st = $('#status'); st.className = ''; st.textContent = '';
   if(!cats.length){ st.className = 'err'; st.textContent = '至少选择一个分类。'; return; }
   if(!text.trim() && !image){ st.className = 'err'; st.textContent = '请输入提示词或添加参考图。'; return; }
   if(image && api.provider === 'deepseek'){ st.textContent = '提示：DeepSeek 的对话模型可能不支持图片，如果报错请换用 Claude 或 OpenAI。'; }
   const src = state.mode === 'convert' ? getProfile(state.srcId) : null;
-  busy = true; $('#runBtn').disabled = true; const label = $('#runBtn').textContent; $('#runBtn').textContent = '分析中…';
+  busy = true; $('#runBtn').disabled = true; $('#runBtn').textContent = '分析中…';
   if(!st.textContent) st.textContent = `正在用「${p.name}」处理：${cats.join('、')}`;
   try{
     const out = await callApi(buildSystem(p, cats, state.mode, src), buildUser(text, cats), image);
     const parsed = parseResult(out.text);
-    const rec = {id:uid(), ts:Date.now(), profileId:p.id, profileName:p.name, mode:state.mode, cats, input:text, srcName:src?.name || '',
-      thumb: image ? await shrink(image.dataUrl, 300, .8) : null, result:parsed, raw:out.text, think:out.think || ''};
+    const rec = {id:uid(), ts:Date.now(), profileId:p.id, profileName:p.name, mode, cats, input:text, srcName:src?.name || '',
+      thumb: ref ? await shrink(ref.dataUrl, 300, .8) : null, result:parsed, raw:out.text, think:out.think || ''};
     await hPut(rec);
     showResult(rec);
-    st.textContent = parsed ? '完成，已存入历史。' : '模型没有按 JSON 格式返回，下面显示原始内容（也已存入历史）。';
+    refreshRecents();
+    st.textContent = parsed ? '分析完成' : '模型未按 JSON 格式返回，已显示原始内容。';
   }catch(e){
     st.className = 'err';
     st.textContent = '出错了：' + (e.message === 'Failed to fetch' ? '无法连接（可能是网络问题，或该服务不允许浏览器直接调用，可改用中转地址）' : e.message);
   }finally{
-    busy = false; $('#runBtn').disabled = false; $('#runBtn').textContent = label;
+    busy = false; $('#runBtn').disabled = false; renderModes();
   }
 }
 
 let current = null;
+function displayStage(samples){
+  $('#aEmpty').hidden = !samples;
+  $('#result').hidden = samples;
+  $('#aBack').hidden = !current;
+  $('#aStage').scrollTop = 0;
+  if(!$('#analyzer').hidden && matchMedia('(max-width:860px)').matches) $('#aStage').scrollIntoView();
+}
+$('#aSamples').onclick = () => displayStage(true);
+$('#aBack').onclick = () => displayStage(false);
 function showResult(rec){
   current = rec;
   const r = rec.result, box = $('#result');
   const mName = MODES.find(m => m.id === rec.mode)?.name || '';
-  let h = `<div class="rhead"><h2>${esc(rec.profileName)} · ${esc(mName)}</h2><span class="muted" style="font-size:13px">${esc(new Date(rec.ts).toLocaleString())}</span></div>`;
+  const prompts = r?.prompts;
+  const canSend = prompts?.base || prompts?.full || prompts?.characters?.some(c => c?.prompt);
+  let h = `<div class="rhead"><div><h2>${esc(rec.profileName)} · ${esc(mName)}</h2><time>${esc(new Date(rec.ts).toLocaleString())}</time></div>
+    <div class="aTools"><button class="btn sm" id="aSeeSamples">示例画廊</button>
+    ${canSend ? '<button class="btn sm pri" id="sendResult">送到 NAI 生图 →</button>' : ''}</div></div>`;
   if(!r){
     h += `<div class="pblock"><div class="ph">原始返回<button class="btn sm" data-copy="raw">复制</button></div><pre>${esc(rec.raw)}</pre></div>`;
   }else{
@@ -1245,16 +1379,18 @@ function showResult(rec){
     if(pr.full) blocks.push([blocks.length ? '完整 Prompt' : 'Prompt', pr.full]);
     if(pr.negative) blocks.push(['负面提示词', pr.negative]);
     current._blocks = blocks;
-    if(pr.base || pr.full || pr.characters?.some(c => c?.prompt)) h += '<button class="btn pri" id="sendResult">送到 NAI 生图 →</button>';
-    h += blocks.map((b, i) => `<div class="pblock"><div class="ph">${esc(b[0])}<button class="btn sm" data-copy="${i}">复制</button></div><pre>${esc(b[1])}</pre></div>`).join('');
+    h += blocks.map((b, i) => `<div class="pblock"><div class="ph">${esc(b[0])}<button class="btn sm" data-copy="${i}">复制</button></div><pre class="cInk">${promptMarkup(b[1])}</pre></div>`).join('');
     if(r.notes) h += `<div class="notes"><b>提醒：</b>${esc(r.notes)}</div>`;
     if(r.confirm) h += `<div class="confirm">${esc(r.confirm)}</div>`;
     h += `<details class="raw" style="margin-top:12px"><summary class="muted" style="font-size:13px">查看原始返回</summary><pre>${esc(rec.raw)}</pre></details>`;
   }
   if(rec.think) h += `<details class="think"><summary>模型的思考过程</summary><pre>${esc(rec.think)}</pre></details>`;
   box.innerHTML = h;
+  displayStage(false);
+  markRecent();
 }
 $('#result').onclick = e => {
+  if(e.target.closest('#aSeeSamples')) return displayStage(true);
   if(e.target.closest('#sendResult')) return sendToNai(current.result.prompts);
   const b = e.target.closest('[data-copy]'); if(!b || !current) return;
   copy(b.dataset.copy === 'raw' ? current.raw : current._blocks[+b.dataset.copy][1]);
@@ -1331,11 +1467,18 @@ function fillApi(prov){
   $('#apiModel').placeholder = '填写模型名';
   $('#apiMsg').textContent = '';
 }
+function apiHint(){
+  if(busy) return;
+  const c = api.conf[api.provider];
+  $('#status').className = '';
+  $('#status').textContent = c?.model && (c.key || api.provider === 'custom') ? '' : '首次使用请在上方「分析 API」设置密钥和模型。';
+}
 function saveApi(){
   const prov = $('#apiProv').value;
   api.provider = prov;
   api.conf[prov] = {base:$('#apiBase').value.trim(), key:$('#apiKey').value.trim(), model:$('#apiModel').value.trim(), temp:$('#apiTemp').value.trim()};
   LS.set('pa.api', api);
+  apiHint();
 }
 $('#openApi').onclick = () => { fillApi(api.provider); openSheet('#apiSheet'); };
 $('#apiProv').onchange = e => fillApi(e.target.value);
@@ -1348,6 +1491,56 @@ $('#apiTest').onclick = async () => {
 
 /* ============ 历史 ============ */
 let thumbTarget = null;
+function localThumb(rec){
+  return /^data:image\/(?:jpe?g|png|webp|gif);base64,/i.test(rec.thumb) ? rec.thumb : '';
+}
+function markRecent(){
+  for(const b of $('#aRecents').children){
+    if(b.dataset.id === current?.id) b.setAttribute('aria-current','true');
+    else b.removeAttribute('aria-current');
+  }
+}
+async function refreshRecents(){
+  // 用时间索引读取最近八条，避免每次打开网页读取完整的图文历史。
+  const rows = [];
+  try{
+    const d = await db();
+    await new Promise((resolve,reject) => {
+      const q = d.transaction('history').objectStore('history').index('ts').openCursor(null,'prev');
+      q.onerror = () => reject(q.error);
+      q.onsuccess = () => {
+        const cursor = q.result;
+        if(!cursor) return resolve();
+        rows.push(cursor.value);
+        if(rows.length < 8) cursor.continue();
+        else resolve();
+      };
+    });
+  }catch(e){ /* 完整历史仍可通过历史面板访问 */ }
+  $('#aHistoryEmpty').hidden = rows.length > 0;
+  $('#aRecents').replaceChildren(...rows.map(r => {
+    const b = document.createElement('button');
+    b.className = 'aRecent';
+    b.dataset.id = r.id;
+    const title = String(r.input || '').trim().slice(0,100) || '图片分析';
+    const date = new Date(r.ts);
+    b.title = date.toLocaleString() + ' · ' + title;
+    const thumb = localThumb(r);
+    if(thumb){
+      const img = document.createElement('img');
+      img.src = thumb;
+      img.alt = '';
+      b.append(img);
+    }
+    const caption = document.createElement('span'), meta = document.createElement('small');
+    caption.textContent = title;
+    meta.textContent = (date.getMonth()+1) + '/' + date.getDate() + ' · ' + (MODES.find(m => m.id === r.mode)?.name || '分析');
+    b.append(caption,meta);
+    b.onclick = () => showResult(r);
+    return b;
+  }));
+  markRecent();
+}
 function dayLabel(ts){
   const d = new Date(ts), now = new Date();
   const start = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
@@ -1371,7 +1564,7 @@ async function renderHistory(){
     const title = (r.input || '').trim().slice(0, 80) || (r.thumb ? '图片分析' : '（无文字）');
     const mName = MODES.find(m => m.id === r.mode)?.name || '';
     h += `<div class="hitem">
-      <div class="hthumb" data-thumb="${esc(r.id)}" title="点击更换预览图">${r.thumb ? `<img src="${esc(r.thumb)}" alt="">` : esc(firstCat?.items?.[0]?.en || '添加预览图')}</div>
+      <div class="hthumb" data-thumb="${esc(r.id)}" title="点击更换预览图">${localThumb(r) ? `<img src="${esc(r.thumb)}" alt="">` : esc(firstCat?.items?.[0]?.en || '添加预览图')}</div>
       <div class="hmeta"><div class="t">${esc(title)}</div>
         <div class="s">${esc(new Date(r.ts).toLocaleString())} · ${esc(r.profileName)} · ${esc(mName)} · ${esc((r.cats || []).join('、'))}</div>
         <div class="hact"><button class="btn sm" data-open="${esc(r.id)}">打开</button><button class="btn sm" data-reuse="${esc(r.id)}">重新编辑</button><button class="btn sm danger" data-del="${esc(r.id)}">删除</button></div>
@@ -1379,7 +1572,8 @@ async function renderHistory(){
   }
   $('#hList').innerHTML = h;
 }
-$('#openHistory').onclick = () => { renderHistory(); openSheet('#histSheet'); };
+$('#aHistorySmall').onclick = $('#openHistory').onclick = () => { renderHistory(); openSheet('#histSheet'); };
+function refreshHistory(){ renderHistory(); refreshRecents(); }
 ['input','change'].forEach(t => { $('#hSearch').addEventListener(t, renderHistory); });
 $('#hProfile').onchange = renderHistory; $('#hSort').onchange = renderHistory;
 $('#hList').onclick = async e => {
@@ -1389,15 +1583,15 @@ $('#hList').onclick = async e => {
   const id = t.dataset.open || t.dataset.reuse || t.dataset.del, r = all.find(x => x.id === id); if(!r) return;
   if(t.dataset.open){ showResult(r); closeSheets(); }
   else if(t.dataset.reuse){
-    $('#inputText').value = r.input || '';
+    $('#inputText').value = r.input || ''; countInput();
     if(getProfile(r.profileId)){ state.profileId = r.profileId; state.cats[r.profileId] = r.cats; }
-    state.mode = r.mode; saveState(); renderProfileSel(); renderModes(); renderCats(); showResult(r); closeSheets(); toast('已载入到输入区');
-  }else if(t.dataset.del){ if(await ask('删除这条记录？')){ await hDel(id); renderHistory(); } }
+    state.mode = r.mode; saveState(); renderProfileSel(); renderModes(); renderCats(); showResult(r); closeSheets(); focusInput(); toast('已载入到输入区');
+  }else if(t.dataset.del){ if(await ask('删除这条记录？')){ await hDel(id); refreshHistory(); } }
 };
 $('#hThumbFile').onchange = async e => {
   const f = e.target.files[0]; e.target.value = ''; if(!f || !thumbTarget) return;
   const all = await hAll(), r = all.find(x => x.id === thumbTarget); if(!r) return;
-  r.thumb = await shrink(await readFile(f), 300, .8); await hPut(r); renderHistory(); toast('预览图已更新');
+  r.thumb = await shrink(await readFile(f), 300, .8); await hPut(r); refreshHistory(); toast('预览图已更新');
 };
 $('#hExport').onclick = async () => download('prompt-history.json', JSON.stringify({type:'prompt-analyzer-history', version:1, items:await hAll()}));
 $('#hImport').onclick = () => $('#hFile').click();
@@ -1406,10 +1600,10 @@ $('#hFile').onchange = async e => {
   try{
     const d = JSON.parse(await readFile(f, true)), items = (d.items || []).filter(x => x && x.id && x.ts);
     for(const it of items) await hPut(it);
-    renderHistory(); toast(`已导入 ${items.length} 条`);
+    refreshHistory(); toast(`已导入 ${items.length} 条`);
   }catch(_){ toast('文件格式不对'); }
 };
-$('#hClear').onclick = async () => { if(await ask('清空全部历史记录？此操作无法撤销，建议先导出。')){ await hClearAll(); renderHistory(); } };
+$('#hClear').onclick = async () => { if(await ask('清空全部历史记录？此操作无法撤销，建议先导出。')){ await hClearAll(); refreshHistory(); } };
 
 /* ============ NovelAI V5 文生图 ============ */
 const nai = id => document.getElementById('n' + id);
@@ -1433,6 +1627,8 @@ function changePage(){
   document.body.classList.toggle('nai', gen);
   $('#analyzer').hidden = gen;
   $('#studio').hidden = !gen;
+  // 两个工作区共享示例画廊，输入内容和结果分别保留。
+  $(gen ? '#nEmpty' : '#aEmpty').prepend($('#examples'));
   $('#tabAnalyze').removeAttribute('aria-current');
   $('#tabNai').removeAttribute('aria-current');
   $(gen ? '#tabNai' : '#tabAnalyze').setAttribute('aria-current','page');
@@ -2430,31 +2626,13 @@ const chunkUI = (()=>{
 
   // 保留原生 textarea 的输入、选择与撤销行为，只在下面绘制权重背景。
   function mirror(t){
-    const ink=t.previousElementSibling;
-    if(!ink?.classList.contains('cInk') || !t.clientWidth || t.hidden) return;
-    if(ink.dataset.source!==t.value){
-      let pos=0,html='';
-      const syntax=/!macro:[^!\n]+!|\|\|[^]*?\|\||-?(?:\d*\.)?\d+::(?:(?!::)[^\n])*::/g;
-      for(const m of t.value.matchAll(syntax)){
-        const str=m[0], kind=str.startsWith('!') ? (items.some(c=>token(c.name)===str)?'macro':'invalid') :
-          str.startsWith('||')?'random':parseFloat(str)>=1?'up':'down';
-        const weighted=kind==='up'||kind==='down';
-        html+=esc(t.value.slice(pos,m.index))+`<span class="${kind}">${esc(weighted?str.slice(0,-2):str)}</span>`+
-          (weighted?'<span class="end">::</span>':'');
-        pos=m.index+str.length;
-      }
-      ink.innerHTML=html+esc(t.value.slice(pos))+'\n';
-      ink.dataset.source=t.value;
+    if(paintPrompt(t,str=>items.some(c=>token(c.name)===str))){
       const links=t.nextElementSibling;
       const parts=[...t.value.matchAll(refs())];
       links.hidden=!parts.length;
       links.innerHTML=parts.map(m=>`<button data-start="${m.index}" title="单击查看，双击展开">◇ ${esc(m[1])}</button>`).join('');
       if(activeRef?.t===t) inspect.remove();
     }
-    ink.style.width=t.clientWidth+'px';
-    ink.style.height=t.clientHeight+'px';
-    ink.scrollTop=t.scrollTop;
-    ink.scrollLeft=t.scrollLeft;
   }
   const resize=new ResizeObserver(entries=>entries.forEach(e=>mirror(e.target)));
   function showRef(t,btn,expandNow){
@@ -2624,12 +2802,15 @@ nai('SettingsToggle').onclick=nai('Fold').onclick=()=>{
   nai('SettingsToggle').setAttribute('aria-expanded',String(!folded));
   nai('Fold').textContent=folded?'▲':'▼';
 };
-nai('HistoryTab').onclick=()=>{
-  const folded=nai('HistoryContent').hidden=!nai('HistoryContent').hidden;
-  nai('HistoryTab').setAttribute('aria-expanded',String(!folded));
-  nai('HistoryTab').textContent=folded?'◂ History':'History ▸';
-  $('#studio').classList.toggle('compactHistory',folded);
-};
+for(const tab of [$('#aHistoryTab'),$('#nHistoryTab')]){
+  tab.onclick=()=>{
+    const content=document.getElementById(tab.getAttribute('aria-controls'));
+    const folded=content.hidden=!content.hidden;
+    tab.setAttribute('aria-expanded',String(!folded));
+    tab.textContent=folded?'◂ History':'History ▸';
+    tab.closest('main').classList.toggle('compactHistory',folded);
+  };
+}
 const gallery=[
   ['红叶灯祭','1girl, solo, maple leaves, red paper umbrella, night, japanese lanterns, 1.25::dramatic lighting::, red theme',['girl, long black hair, hair ornament, red kimono, floral print, holding umbrella, looking back']],
   ['夏日雏菊','1girl, solo, flower field, daisy, sitting, outdoors, sunlight, 1.2::dappled sunlight::, depth of field',['girl, short brown hair, yellow hair ribbon, white sundress, smile, looking at viewer']],
@@ -2645,6 +2826,15 @@ gallery.forEach(([name,base,chars],i)=>{
   b.style.setProperty('--x',(i%3)*50+'%');
   b.style.setProperty('--y',i<3?'0%':'100%');
   b.onclick=async()=>{
+    if(!$('#analyzer').hidden){
+      const input = $('#inputText');
+      const sample = [base, ...chars.map((ch,j) => 'Character '+(j+1)+': '+ch)].join('\n');
+      if(input.value.trim() && input.value !== sample && !await ask('用「'+name+'」替换输入框里的提示词？参考图和分析设置会保留。')) return;
+      input.value = sample;
+      countInput();
+      focusInput();
+      return;
+    }
     if((nai('Base').value || nai('Chars').children.length) && !await ask('载入「'+name+'」的正面提示词和角色？当前负面词与生成参数会保留。'))return;
     nai('Base').value=base;
     nai('Manual').checked=false;
@@ -2662,7 +2852,8 @@ changePage();
 /* ============ 启动 ============ */
 if(!getProfile(state.profileId)) state.profileId = profiles[0].id;
 renderProfileSel(); renderModes(); renderCats(); renderImg();
-if(!(api.conf[api.provider]?.key)) $('#status').textContent = '第一次使用：先点右上角「API」填写 Key 和模型。';
+apiHint();
+refreshRecents();
 }
 </script>
 </body>
