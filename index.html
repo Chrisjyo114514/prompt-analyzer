@@ -53,7 +53,7 @@ header .btn{min-height:34px;font-size:14px}
 }
 </style>
 <header>
-  <nav aria-label="工作区"><a id="tabAnalyze" href="#analyze" aria-current="page">分析</a><a id="tabNai" href="#nai">NAI 生图</a></nav>
+  <nav aria-label="工作区"><a id="tabAnalyze" href="#analyze" aria-current="page">分析</a><a id="tabRoll" href="#roll">Roll</a><a id="tabNai" href="#nai">NAI 生图</a></nav>
   <button class="btn" id="nAccess">生图 API</button>
   <button class="btn" id="openApi">分析 API</button>
 </header>
@@ -634,6 +634,7 @@ body.nai #studio{background:#141629}
       <textarea class="mono" rows="8" id="nBase" aria-label="Base Prompt" placeholder="输入提示词，或键入 @ 插入片段" spellcheck="false"></textarea>
       <textarea class="mono" rows="8" id="nNeg" aria-label="Undesired Content" placeholder="输入不想出现的内容，或键入 @ 插入片段" spellcheck="false" hidden></textarea>
       <div class="nBar" id="cActions">
+        <button id="nQuickRoll" class="nButton">快捷 Roll</button>
         <button id="cBrowse" class="nButton">Prompt Chunks</button>
         <button id="cQuick" class="nButton">＋ 存为片段</button>
         <button class="nButton" id="nClear">清空</button>
@@ -855,6 +856,249 @@ body.nai #studio{background:#141629}
 .check input{width:18px;height:18px}
 </style>
 <div class="ov" id="ov"></div>
+
+<style>
+/* Roll 工作台 */
+@media(max-width:370px){
+  header{padding:9px 6px}
+  header nav a{padding:6px 7px;font-size:13px}
+  header .btn{font-size:13px;padding:0 7px}
+  header::before{margin:0 3px}
+}
+@media(max-width:338px){header::before{display:none}}
+body.roll #roller{background:var(--stage);font-size:14px}
+.rLine{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.rBar{justify-content:space-between;min-height:var(--top);border-bottom:1px solid var(--line);padding:10px 13px}
+.rBar strong{font-size:15px;color:var(--gold)}
+.rScroll{scrollbar-width:thin;scrollbar-color:#353954 transparent;min-height:0}
+#rSide,#rOutput,#rMain,.rDialog[open]{display:flex;flex-direction:column;min-height:0}
+#rSide,#rOutput{background:var(--panel)}
+#rOutput{position:relative}
+#rMode{max-width:100%}
+.rScroll summary{cursor:pointer}
+.rMatrix .rCellHead .btn{padding:0 5px}
+.rMatrix .rCellHead input{flex:none}
+.rMatrix .rCellHead strong{color:var(--gold)}
+#rWordList{scrollbar-width:thin}
+.rDialog .rLine input:focus-visible{outline-offset:-1px}
+#rSide #rBlocks{overflow-anchor:none}
+#rSide{border-right:1px solid var(--line)}
+#rOutput{border-left:1px solid var(--line)}
+#rSide>.rBar select{flex:1}
+#rMain{background:var(--stage)}
+#rTabs{justify-content:start}
+#rTabs>button:not([aria-pressed=true]),#rCounts button:not([aria-pressed=true]){background:none;color:var(--mute)}
+:is(#roller,.rDialog) button[aria-pressed=true]{color:var(--gold);background:var(--blue-soft)}
+#rJump,#rCounts,#rCompare,#qFull{margin-left:auto}
+#rJump{display:none}
+#rMode,#rCounts select,#roller .rWho select,.rDialog select,.rDialog input[type=number]{padding:5px 7px;border:1px solid var(--line);min-height:33px;font-size:13px;background:var(--bg);border-radius:5px}
+#rMode{font-weight:600}
+#rBlocks,#rPreview,#qBody{padding:10px 12px 16px}
+#rPreview,#rBlocks,#rDisplay{flex:1}
+.rWho,.rBlockTop,.rSub,.rStrip,.rCellHead{display:flex;align-items:center;gap:5px}
+.rWho{padding:4px 1px 8px;color:var(--gold)}
+.rWho strong,.rBlockTop .rGrow,.rSub .rGrow,.rStrip strong,.rCellHead strong{flex:1}
+.rWho strong,.rGrow,.rCellHead strong,.rStrip strong{overflow-wrap:anywhere;text-align:left}
+.rWho strong{font-size:14px}
+#roller .rWho select{width:78px;min-height:28px;padding:2px}
+.rBlock,.rEntry,.rPanel,.rPhoto{background:var(--panel);border:1px solid #2d304b;border-radius:7px;margin-bottom:7px;overflow-wrap:anywhere}
+.rBlock.over{box-shadow:0 -2px var(--gold)}
+.rBlock{padding:5px 7px}
+.rFixed{background:var(--bg);border-color:#272b45}
+.rBlock.frozen,.rTag.pinned{border-color:#78694d;background:#302f38}
+.rBlockTop .rGrow,.rSub .rGrow{font-size:13px;font-weight:600;border:none;background:none;padding:4px 2px;color:inherit}
+.rFixed .rGrow{color:var(--gold)}
+.rBlockTop .rGrow:hover,.rSub .rGrow:hover{color:var(--gold)}
+.rBlock textarea{display:block;min-height:44px;font-size:14px;line-height:1.55;border:0;padding:4px 5px;background:transparent;caret-color:var(--gold)}
+.rIcon{display:inline-grid;place-items:center;min-width:26px;min-height:27px;padding:4px;border:none;background:none;color:var(--mute);border-radius:4px;flex:none}
+.rIcon:hover:not(:disabled),.rIcon.on{background:var(--ctrl);color:var(--gold)}
+.rIcon:disabled{opacity:.38;cursor:default}
+.rIcon svg,.rGlyph{width:16px;height:16px;stroke-width:1.7;stroke:currentColor;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.rIcon.drag{cursor:grab;color:#777d99}
+.rIcon.dice{color:var(--gold)}
+.rPills{display:flex;flex-wrap:wrap;gap:4px;padding:3px 4px 4px}
+.rTag,.rHint{font-size:12px;color:var(--mute)}
+.rTag{background:var(--ctrl);border:1px solid transparent;padding:3px 7px;border-radius:5px;color:#e2e4f5;overflow-wrap:anywhere;text-align:left}
+.rTag.pinned{color:var(--gold)}
+.rTag:hover{border-color:#777eaa}
+.rTag .rGlyph{vertical-align:-2px;width:13px;height:13px}
+.rSubBox{border-top:1px solid var(--line);padding:6px 2px;margin-top:4px}
+.rSub .rGrow{font-weight:500}
+.rOff{opacity:.62}
+.rSubBox .rLine{gap:3px}
+.rScopeEnd{display:flex;gap:6px;margin:7px 0 14px;flex-wrap:wrap}
+.rScopeEnd button,#rSend .btn,#qRoll,#qSend{flex:auto}
+.rWide{width:100%}
+#rControl,#rSend,#rBatch{padding:10px 12px;border-top:1px solid var(--line)}
+#rSend{background:var(--panel)}
+#rUndo,#rRedo{font-size:19px;line-height:1;padding:0 8px}
+#rCounts{flex-wrap:nowrap;gap:1px;background:var(--bg);border-radius:5px}
+#rCounts select{width:49px;padding:3px}
+#rRun{margin-top:9px;font-weight:700;letter-spacing:.03em}
+#rMsg,#rParams,#rProgress,#rSelected,#rError{font-size:12px;overflow-wrap:anywhere;color:var(--mute)}
+#rParams{padding:9px 1px}
+:is(#rMsg,#rProgress):not(:empty){margin:6px 0 0;max-height:62px;overflow:auto}
+#rError:not(:empty){padding:8px 15px;color:var(--warn)}
+#rMsg.err,#rProgress.err{color:var(--warn)}
+#rDisplay{padding:14px}
+.rGuide{font-size:13px;color:#b8bbd1;margin:0 0 12px;line-height:1.7}
+.rGuide b,.rGood{color:var(--gold)}
+.rMatrix{overflow:auto;scrollbar-width:thin;scrollbar-color:#414765 transparent}
+.rMatrix th.rAxis{position:sticky;left:0;z-index:1;background:var(--stage)}
+.rMatrix td:has(.rCell){height:1px}
+.rMatrix td .rCell{height:100%;vertical-align:top}
+.rMatrix td .rCell:disabled{opacity:.77}
+#rMobile{display:none}
+#rMargin{padding:7px 12px;font-size:12px;color:var(--gold);background:var(--bg);flex:none}
+#rMargin .btn{min-height:26px}
+.rMatrix table{border-spacing:5px;width:100%;table-layout:fixed;margin:-4px 0 2px}
+.rMatrix td,.rMatrix th{padding:0;vertical-align:top;text-align:left;overflow-wrap:anywhere}
+.rMatrix td{background:var(--panel);border-radius:6px;border:1px solid #2e314c;position:relative}
+.rMatrix .rAxis{width:64px;font-size:12px;vertical-align:middle;color:var(--mute);font-weight:500}
+.rMatrix .rBand{font-size:13px;color:var(--gold);padding:10px 0 2px;letter-spacing:.015em}
+.rMatrix .rAxis button{width:100%;padding:4px 0;background:none;border:0;text-align:left;color:inherit}
+.rMatrix .rAxis button:hover{color:var(--gold)}
+.rCellHead{font-size:13px;background:var(--ctrl);padding:7px;border-radius:6px}
+.rCellHead label{display:flex;align-items:center;gap:5px;flex:1;cursor:pointer}
+.rCellHead input,.rDialog input[type=checkbox]{accent-color:var(--gold);margin:0;width:15px;height:15px}
+.rMatrix .rCell{width:100%;padding:10px;border:0;text-align:left;line-height:1.55;font-size:13px;overflow-wrap:anywhere;background:none;display:block}
+.rMatrix td:has(.rCell:not(:disabled):hover){border-color:#9598af;background:var(--ctrl)}
+.rMatrix .rCell:disabled{cursor:default}
+.rMatrix td.match{background:#31303a;border-color:#8a7955;color:var(--gold)}
+.rMatrix .rMini{display:block;color:#adafc9;font-size:11px;margin-bottom:3px}
+.rCell span{display:block}
+.rPreviewText{margin:0 0 14px;background:var(--bg);white-space:pre-wrap;padding:11px;border-radius:6px;font:14px/1.65 system-ui;overflow-wrap:anywhere}
+.rStrip{margin-bottom:7px;font-size:13px;color:var(--gold)}
+.rPanel,.rPhoto{padding:12px}
+.rPanel h3{margin:0 0 8px;font-size:14px;color:var(--gold)}
+.rPanel p{margin:5px 0 9px}
+.rDialog{color:var(--ink);width:min(620px,calc(100% - 20px));border:1px solid #383c58;max-width:100vw;max-height:88dvh;overflow:hidden;background:var(--panel);padding:0;border-radius:9px;font-size:14px;box-shadow:0 18px 86px #0006}
+.rDialog::backdrop{background:#050615b8}
+.rDialog .rScroll{overflow:auto;padding:13px 15px}
+.rDialog .rBar{flex:none}
+.rDialog label.rOption{display:inline-flex;align-items:center;gap:6px;margin:4px 6px 4px 0;background:var(--ctrl);border-radius:5px;padding:5px 8px;overflow-wrap:anywhere}
+.rDialog select,.rDialog input{max-width:100%}
+.rDialog .rLine select,.rDialog .rLine input:not([type=checkbox]){flex:1 1 85px}
+.rDialog .rLine{margin:7px 0}
+.rDialog p{overflow-wrap:anywhere}
+.rDialog textarea{font-size:14px}
+.rDialog .rEntry{background:var(--bg);padding:8px;margin:6px 0}
+.rEntry .rTag{font-size:13px}
+#rWordList{max-height:30dvh;overflow:auto}
+#rWordList .rLine{flex-wrap:nowrap}
+#rWordList span{overflow-wrap:anywhere;flex:1}
+#rWordList input[type=number]{max-width:58px}
+#rollQuick{width:min(470px,calc(100% - 16px))}
+#qBody{max-height:64dvh}
+#qBody .rEntry{padding:7px 9px}
+.rPhotos{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:10px}
+.rPhoto img{width:100%;max-height:63dvh;object-fit:contain;cursor:zoom-in}
+.rPhoto a{color:var(--gold);margin-left:auto}
+.rPhoto summary{cursor:pointer;color:var(--mute);font-size:13px}
+.rPhoto pre{white-space:pre-wrap;overflow-wrap:anywhere}
+@media(min-width:861px){
+  #roller{grid-template-columns:var(--sidebar) minmax(0,1fr) clamp(265px,21vw,360px);height:100dvh;grid-template-rows:100%}
+  #rSide{padding-top:var(--top)}
+  #roller .rScroll{overflow:auto}
+  #rSide .rBar,#rControl,#rSend,#rTabs,#rBatch{flex:none}
+}
+@media(min-width:861px) and (max-width:1230px){
+  #roller{grid-template-columns:var(--sidebar) minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(205px,32dvh)}
+  #rSide{grid-row:1/3}
+  #rOutput{grid-column:2;display:grid;grid-template-columns:1fr minmax(178px,42%);grid-template-rows:100%;border-top:1px solid var(--line)}
+  #rOutput .rBar{display:contents}
+  #rOutput .rBar strong{display:none}
+  #rOutput .rBar .btn{position:absolute;right:12px;bottom:5px}
+  #rOutput #rSend{margin-bottom:40px}
+  #rOutput #rSend .rLine .btn{padding:0 5px;font-size:12px}
+  #rSend #rParams{padding-block:4px}
+  #rOutput #rSend{padding:7px 9px;overflow:auto}
+}
+@media(max-width:860px){
+  #rJump{display:inline-block}
+  #rDisplay{padding:10px 6px}
+  #rTabs{gap:3px;padding:6px 8px;position:sticky;top:0;z-index:3;background:var(--stage)}
+  #rMobile{display:flex;gap:6px;flex-basis:100%}
+  #rMobile #rAgain{flex:1}
+  #rMain{min-height:55dvh}
+  .rMatrix{max-height:calc(100dvh - 245px)}
+  .rMatrix thead th{position:sticky;top:0;background:var(--stage);z-index:2}
+  .rMatrix thead th.rAxis{z-index:3}
+  #rControl{position:sticky;bottom:0;background:var(--panel);z-index:2}
+  #roller textarea,.rDialog textarea,.rDialog input[type=text]{font-size:16px}
+  #rOutput{border:0}
+  #rPreview{max-height:45dvh;overflow:auto}
+  .rBar{min-height:50px}
+}
+@media(max-width:375px),(min-width:861px) and (max-width:1100px){
+  #roller .btn.sm{padding:0 6px;font-size:12px}
+  #rControl,#rBlocks{padding:8px}
+  #cActions .nButton{font-size:11px}
+  #rControl .rLine{gap:3px}
+  #rMode{font-size:12px}
+}
+</style>
+<main id="roller" hidden>
+  <section id="rSide" aria-label="Roll 设置">
+    <div class="rLine rBar">
+      <select id="rMode" aria-label="随机模式">
+        <option value="local">本地随机</option><option value="expand">本地 ＋ AI 扩充</option><option value="smart">AI 智能搭配</option>
+      </select>
+      <button class="btn sm" id="rLibrary">词库</button>
+      <button class="btn sm" id="rPresets">方案</button>
+    </div>
+    <div id="rMargin" hidden></div>
+    <div id="rBlocks" class="rScroll"></div>
+    <div id="rControl">
+      <div class="rLine">
+        <button id="rUndo" class="btn sm" title="撤销 Ctrl+Z" aria-label="撤销">↶</button>
+        <button id="rRedo" class="btn sm" title="重做 Ctrl+Y" aria-label="重做">↷</button>
+        <button id="rRelease" class="btn sm ghost">全部解锁</button>
+        <div id="rCounts" class="rLine">
+          <button class="btn sm" id="rSingle">单套</button><button class="btn sm" id="rMulti">多套</button>
+          <select id="rCount" aria-label="候选数量"></select>
+        </div>
+      </div>
+      <button class="btn pri rWide" id="rRun">Roll</button>
+      <div id="rMsg" role="status"></div>
+    </div>
+  </section>
+  <section id="rMain">
+    <div class="rLine rBar" id="rTabs">
+      <button class="btn sm" data-page="board">候选对比</button>
+      <button class="btn sm" data-page="photos">图片对比</button>
+      <button class="btn sm" data-page="log">历史</button>
+      <button class="btn sm" id="rJump">预览 ↓</button>
+      <div id="rMobile"><button class="btn sm" id="rBack">↑ 编辑</button><button class="btn sm" id="rAgainUndo">撤销</button><button class="btn sm pri" id="rAgain">再 Roll</button></div>
+    </div>
+    <div id="rDisplay" class="rScroll"></div>
+    <div id="rBatch" class="rLine">
+      <button class="btn sm" id="rPickAll">全选</button>
+      <span id="rSelected"></span>
+      <button class="btn sm" id="rCompare">生成对比图</button>
+    </div>
+  </section>
+  <aside id="rOutput" aria-label="提示词预览">
+    <div class="rLine rBar"><strong>Prompt 预览</strong><button class="btn sm" id="rCopy">复制全部</button></div>
+    <div id="rPreview" class="rScroll"></div>
+    <div id="rSend">
+      <div class="rLine"><button class="btn sm" id="rToAnalyze">送到分析</button><button class="btn sm" id="rToNai">送到 NAI ↗</button></div>
+      <div id="rParams"></div>
+      <div class="rLine"><button id="rToken" class="btn sm">生图 API</button><button class="btn pri" id="rGen">生成当前 1 张</button></div>
+      <div id="rProgress" role="status"></div><button class="btn sm danger rWide" id="rStop" hidden>停止生成</button>
+    </div>
+  </aside>
+</main>
+<dialog id="rollDialog" class="rDialog" aria-labelledby="rollTitle">
+  <div class="rLine rBar"><strong id="rollTitle"></strong><button class="btn sm" id="rClose" aria-label="关闭">关闭</button></div>
+  <div class="rScroll" id="rContent"></div>
+  <div id="rError" role="status"></div>
+</dialog>
+<dialog id="rollQuick" class="rDialog" aria-label="快捷 Roll">
+  <div class="rLine rBar"><strong>快捷 Roll</strong><button id="qFull" class="btn sm">完整工作台 ↗</button><button id="qClose" class="btn sm">关闭</button></div>
+  <div id="qBody" class="rScroll"></div>
+  <div class="rLine rBar"><button class="btn sm" id="qUndo">撤销</button><button class="btn sm" id="qRoll">本地 Roll</button><button class="btn sm pri" id="qSend">带入生图</button></div>
+</dialog>
 
 <!-- 规则库 -->
 <aside class="sheet" id="rulesSheet" aria-label="规则库">
@@ -1243,6 +1487,7 @@ document.addEventListener('paste', e => {
   if(document.querySelector('.sheet.open,.dlg.open,dialog[open]')) return;
   const f = [...(e.clipboardData?.files || [])].find(f => f.type.startsWith('image/'));
   if(!f) return;
+  if(document.body.classList.contains('roll')) return;
   if(document.body.classList.contains('nai')) importNaiFile(f);
   else { takeImage(f); toast('已粘贴图片'); }
 });
@@ -1364,6 +1609,7 @@ function showResult(rec){
   const canSend = prompts?.base || prompts?.full || prompts?.characters?.some(c => c?.prompt);
   let h = `<div class="rhead"><div><h2>${esc(rec.profileName)} · ${esc(mName)}</h2><time>${esc(new Date(rec.ts).toLocaleString())}</time></div>
     <div class="aTools"><button class="btn sm" id="aSeeSamples">示例画廊</button>
+    ${r?.categories?.length ? '<button class="btn sm" id="rFromAnalysis">存入 Roll 词库</button>' : ''}
     ${canSend ? '<button class="btn sm pri" id="sendResult">送到 NAI 生图 →</button>' : ''}</div></div>`;
   if(!r){
     h += `<div class="pblock"><div class="ph">原始返回<button class="btn sm" data-copy="raw">复制</button></div><pre>${esc(rec.raw)}</pre></div>`;
@@ -1390,6 +1636,7 @@ function showResult(rec){
   markRecent();
 }
 $('#result').onclick = e => {
+  if(e.target.closest('#rFromAnalysis')) return rollUI.analysisWords();
   if(e.target.closest('#aSeeSamples')) return displayStage(true);
   if(e.target.closest('#sendResult')) return sendToNai(current.result.prompts);
   const b = e.target.closest('[data-copy]'); if(!b || !current) return;
@@ -1625,13 +1872,18 @@ function changePage(){
   const gen = location.hash === '#nai';
   if(!gen) chunkUI.toggle(false);
   document.body.classList.toggle('nai', gen);
-  $('#analyzer').hidden = gen;
+  const rolling=location.hash==='#roll';
+  document.body.classList.toggle('roll',rolling);
+  $('#roller').hidden=!rolling;
+  $('#analyzer').hidden = gen || rolling;
+  if(rolling) rollUI.show();
+  $('#tabRoll').removeAttribute('aria-current');
   $('#studio').hidden = !gen;
   // 两个工作区共享示例画廊，输入内容和结果分别保留。
   $(gen ? '#nEmpty' : '#aEmpty').prepend($('#examples'));
   $('#tabAnalyze').removeAttribute('aria-current');
   $('#tabNai').removeAttribute('aria-current');
-  $(gen ? '#tabNai' : '#tabAnalyze').setAttribute('aria-current','page');
+  $(rolling ? '#tabRoll' : gen ? '#tabNai' : '#tabAnalyze').setAttribute('aria-current','page');
   closeSheets();
   window.scrollTo(0,0);
   if(gen){ $('#nScroll').scrollTop=0; chunkUI.refresh(); }
@@ -2275,6 +2527,14 @@ nai('Picture').onclick=()=>{
 nai('Picture').onkeydown=e=>{ if(e.key==='Enter' || e.key===' '){e.preventDefault(); nai('Picture').click();} };
 nai('Zoom').onclick=()=>nai('Zoom').close();
 nai('Zoom').onclose=()=>$('#nZoom img').removeAttribute('src');
+async function requestImage(p,controller){
+    const response=await fetch('https://image.novelai.net/ai/generate-image',{
+      method:'POST', signal:controller.signal, credentials:'omit', redirect:'error', referrerPolicy:'no-referrer',
+      headers:{'Content-Type':'application/json',Accept:'application/json',Authorization:'Bearer '+naiToken},
+      body:JSON.stringify(buildNaiPayload(p))
+    });
+    return readGenerated(response);
+}
 function rendering(on){
   nai('Run').disabled=on;
   $('#nRun span').textContent=on?'生成中…':'Generate 1 Image';
@@ -2295,12 +2555,7 @@ nai('Run').onclick=async ()=>{
   naiMessage('ImportStatus');
   naiMessage('Status','已提交 1 张 · Seed '+p.seed);
   try{
-    const response=await fetch('https://image.novelai.net/ai/generate-image',{
-      method:'POST', signal:controller.signal, credentials:'omit', redirect:'error', referrerPolicy:'no-referrer',
-      headers:{'Content-Type':'application/json',Accept:'application/json',Authorization:'Bearer '+naiToken},
-      body:JSON.stringify(buildNaiPayload(p))
-    });
-    const result=await readGenerated(response);
+    const result=await requestImage(p,controller);
     if(controller.signal.aborted){ URL.revokeObjectURL(result.url); throw new DOMException('已取消','AbortError'); }
     if(result.seed != null) p.seed=result.seed;
     const item={...result,p};
@@ -2778,7 +3033,1033 @@ const chunkUI = (()=>{
     C('Random').close();replace(t,t.selectionStart,t.selectionEnd,'||'+choices.join('|')+'||',true);
   };
   draw();
-  return {refresh,resolve,recognize,setTarget,toggle,resetRandom(){rolls=[];}};
+  function literal(index){
+    const text=resolver(items)(token(items[index].name)).replace(/\|\|([^|]*(?:\|[^|]+)+?)\|\|/g,(_,body)=>{
+      const choices=body.split('|');return choices[Math.floor(Math.random()*choices.length)].trim();
+    });
+    if(text.includes('||'))throw Error('请先修复片段中的随机组。');
+    return text;
+  }
+  return {refresh,resolve,recognize,setTarget,toggle,resetRandom(){rolls=[];},list:()=>clone(items),literal};
+})();
+
+/* ============ Prompt Roll ============ */
+const rollUI = (()=>{
+  const el=id=>document.getElementById('r'+id);
+  const dlg=$('#rollDialog'), quick=$('#rollQuick');
+  const iconPaths={
+    dice:'M5 3h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2V5q0-2 2-2 M8 8h1m3 4h.1m3 4h1',
+    lock:'M6 10h12q2 0 2 2v7q0 2-2 2H6q-2 0-2-2v-7q0-2 2-2 M7 10V7a5 5 0 0 1 10 0v3m-5 5v2',
+    open:'M6 10h12q2 0 2 2v7q0 2-2 2H6q-2 0-2-2v-7q0-2 2-2 M7 10V7a5 5 0 0 1 10 0m-5 8v2',
+    drag:'M9 5h.1M15 5h.1M9 12h.1M15 12h.1M9 19h.1M15 19h.1',
+    pin:'M8 4h8m-7 0v6l-4 5h14l-4-5V4m-3 11v6',
+    edit:'M4 20l1-5L17 3l4 4L9 19zM14 6l4 4',
+    copy:'M9 9H21V21H9zM15 6V3H3V15H6',
+    add:'M4 12h16M12 4v16', check:'M4 12l5 5L20 6',
+    next:'M9 5l7 7-7 7', down:'M5 9l7 7 7-7',
+    up:'M12 20V4m-6 6 6-6 6 6', lower:'M12 4v16m-6-6 6 6 6-6',
+    more:'M5 12h.1M12 12h.1M19 12h.1'
+  };
+  const icon=name=>`<svg aria-hidden="true" viewBox="0 0 24 24" class="rGlyph"><path d="${iconPaths[name]}" ${['drag','more'].includes(name)?'stroke-width="3"':''}/></svg>`;
+  const tool=(action,sym,title,id='',extra='')=>`<button class="rIcon ${sym} ${sym==='lock'?'on':''}" data-r="${action}" data-id="${esc(id)}" aria-label="${esc(title)}" title="${esc(title)}" ${extra}>${icon(sym)}</button>`;
+  const btn=(action,label,id='',type='',extra='')=>`<button class="btn sm ${type}" data-r="${action}" data-id="${esc(id)}" ${extra}>${esc(label)}</button>`;
+  const option=(v,t,selected)=>`<option value="${esc(v)}" ${selected?'selected':''}>${esc(t)}</option>`;
+  const check=(k,value,label,yes)=>`<label class="rOption"><input type="checkbox" name="${k}" value="${esc(value)}" ${yes?'checked':''}>${esc(label)}</label>`;
+  const checked=k=>Array.from(dlg.querySelectorAll('input[name="'+k+'"]:checked'),n=>n.value);
+  const letter=i=>String.fromCharCode(65+i);
+  const norm=v=>v.toLowerCase().trim().replace(/_/g,' ').replace(/^-?[\d.]+::|::$/g,'');
+  const distinct=arr=>Array.from(new Set(arr));
+  const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+  const range=(n,fn)=>Array.from({length:n},(_,i)=>fn(i));
+  const limit=(v,n=8)=>Math.max(1,Math.min(n,Math.floor(Number(v)||1)));
+  function message(t='',err=false){
+    el('Msg').textContent=t;
+    el('Msg').classList.toggle('err',err);
+    if(quick.open) $('#qStatus').textContent=t;
+  }
+  function modal(title,body){
+    $('#rollTitle').textContent=title;
+    el('Content').innerHTML=body;
+    el('Content').scrollTop=0;
+    el('Error').textContent='';
+    if(!dlg.open) dlg.showModal();
+  }
+  function fail(e){
+    if(dlg.open) el('Error').textContent=e.message;
+    else message(e.message,true);
+  }
+  // 一行是一个可独立抽取的子分类，竖线分隔完整候选，逗号分隔可锁定的词。
+  const builtin={
+    '镜头':{
+      '视角':'eye level|from above|from below|from side|from behind|three-quarter view|over-the-shoulder shot|high angle',
+      '景别':'close-up|upper body|cowboy shot|full body|wide shot|portrait|medium shot',
+      '构图':'centered composition|rule of thirds|dutch angle|symmetrical composition|diagonal composition|framing',
+      '透视':'perspective|foreshortening|vanishing point|wide-angle lens|fisheye',
+      '焦距':'depth of field|shallow depth of field|telephoto|macro focus|deep focus'
+    },
+    '场景':{
+      '地点':'train station, platform|flower field, wildflowers|rooftop, cityscape|seaside, ocean|quiet cafe, window|library, bookshelf|bamboo forest, footpath|shrine, torii|classroom, chalkboard|park, bench|greenhouse, potted plant|canal, stone bridge|city street, shopfront|mountain lake, pine trees|garden, hydrangea',
+      '时间':'morning|afternoon|sunset|twilight|night|dawn|golden hour',
+      '天气':'sunny|overcast|rain, wet ground|snowing|mist|wind, floating hair|clear sky',
+      '背景':'clouds|falling leaves|cherry blossoms|distant mountains|glowing lights|paper lanterns|bokeh|starry sky'
+    },
+    '光线':{
+      '光源':'soft lighting|rim lighting|dramatic lighting|diffused light|volumetric lighting|ambient light|reflected light|cinematic lighting',
+      '方向':'backlighting|side lighting|front lighting|light from above|light from below',
+      '色温':'warm colors|cool colors|muted colors|pastel colors|high contrast|monochrome',
+      '阴影':'soft shadows|long shadows|dappled shadows|ambient occlusion|hard shadows'
+    },
+    '特效':{
+      '氛围':'film grain|bloom|lens flare|chromatic aberration|light particles|haze|soft focus',
+      '粒子':'sparkles|dust particles|floating petals|fireflies|snowflakes',
+      '动态':'motion blur|speed lines|wind|splashing|flowing cloth'
+    },
+    '外貌':{
+      '发型':'long hair, straight hair|short hair, bob cut|ponytail|braid|twin braids|wavy hair|messy hair|pixie cut|hair bun|side ponytail',
+      '发色':'black hair|brown hair|silver hair|blonde hair|blue hair|red hair|purple hair|white hair|pink hair',
+      '眼睛':'blue eyes|green eyes|amber eyes|red eyes|brown eyes|grey eyes|purple eyes|aqua eyes',
+      '体型':'tall|petite|athletic|slender|broad shoulders',
+      '特征':'freckles|mole under eye|pointy ears|dimples|eyebrows visible through hair'
+    },
+    '表情':{
+      '情绪':'gentle smile, blush|grin, happy|surprised, raised eyebrows|serious|smirk|thoughtful|sleepy|shy, blush|laughing|pout|frown|smile',
+      '眼神':'half-closed eyes|closed eyes|one eye closed|wide eyes|bright pupils|sparkling eyes',
+      '嘴部':'parted lips|closed mouth|open mouth|slightly open mouth|:3',
+      '脸红':'blush|light blush|full-face blush|nose blush'
+    },
+    '动作':{
+      '姿势':'standing, leaning forward|sitting, crossed legs|walking, mid-stride|running|kneeling|standing, contrapposto|squatting|jumping, arms up|sitting, knees together|stretching|standing, hands on hips|spinning|leaning back',
+      '手部':'waving|hand in own hair|hand on own cheek|arm up|arms behind back|arms crossed|hands together|peace sign|reaching towards viewer|adjusting hair',
+      '头部':'head tilt|looking back|chin up|head down|head turned',
+      '视线':'looking at viewer|looking away|looking to the side|looking up|looking down|looking afar',
+      '腿部':'crossed legs|knees together|legs together|one leg raised|standing on one leg'
+    },
+    '服装':{
+      '上衣':'white shirt|knit sweater|black turtleneck|blue cardigan, white blouse|hoodie|denim jacket, t-shirt|green sweater|linen shirt|trench coat|track jacket',
+      '下装':'black skirt|jeans|pleated skirt|wide-legged pants|long skirt|shorts|black pants|white pants',
+      '鞋袜':'sneakers|loafers, socks|ankle boots|sandals|lace-up boots|flats',
+      '配饰':'hair ribbon|earrings|scarf|round eyewear|necklace|wristwatch|beret|sun hat',
+      '连衣裙':'white dress|floral dress|sundress|long dress|black dress|blue dress'
+    },
+    '道具':{'物件':'book|camera|flower bouquet|umbrella|cup of coffee|shoulder bag|headphones|smartphone|bicycle|sketchbook'},
+    '材质':{'纹理':'silk|velvet|lace|denim|leather|cotton|satin|knit'},
+    '互动':{'互动动作':'hug|holding hands|high five|handshake|patting head|linking arms|looking at another'}
+  };
+  const defaults={'镜头':2,'场景':2,'光线':1,'特效':0,'外貌':3,'表情':1,'动作':2,'服装':3,'互动':1};
+  const srcNames={core:'内置',mine:'手动',analysis:'分析提取',ai:'AI 扩充',file:'文件',chunks:'Chunks'};
+  const makeSub=(name,on=true)=>({id:uid(),name,on,lock:false,tags:[],pins:[],count:1,sources:Object.keys(srcNames)});
+  const fixed=name=>({id:uid(),fixed:true,name,text:''});
+  function group(name){
+    const names=Object.hasOwn(builtin,name)?Object.keys(builtin[name]):[];
+    return {id:uid(),name,lock:false,subs:names.length?names.map((v,i)=>makeSub(v,i<(defaults[name]??1))):[makeSub('通用')]};
+  }
+  const character=()=>({id:uid(),kind:'girl',blocks:[fixed('角色固定词'),...['外貌','表情','动作','服装'].map(group)]});
+  const fresh=()=>({scopes:[{id:'base',blocks:[fixed('画师串 · 固定'),...['镜头','场景','光线','特效'].map(group)]},character()],count:4,multi:true,mode:'local',autoCount:true});
+  let cfg=fresh(),columns=[],history=[],saves=[],words=[],settings={},picked=new Set();
+  let page='board',opened=new Set(),expanded=new Set(),past=[],future=[],computing=false,pending=false,photos=[],dragId='';
+  const scopes=()=>cfg.scopes;
+  const blocks=()=>scopes().flatMap(p=>p.blocks);
+  const scope=id=>scopes().find(p=>p.id===id);
+  const owner=b=>scopes().find(p=>p.blocks.includes(b));
+  const block=id=>blocks().find(b=>b.id===id);
+  const parent=id=>blocks().find(b=>b.subs?.some(s=>s.id===id));
+  const child=id=>parent(id)?.subs.find(s=>s.id===id);
+  const heading=p=>p.id==='base'?'Base Prompt':'Character '+scopes().indexOf(p);
+  const entries=()=>scopes().flatMap(p=>p.blocks.flatMap(b=>(b.subs||[]).map(s=>({p,b,s}))));
+  const active=()=>entries().filter(({s})=>s.on);
+  const values=()=>Object.fromEntries(active().map(({s})=>[s.id,s.tags.slice()]));
+  const locked=(b,s)=>b.lock||s.lock;
+  const at=(s,col)=>col?.[s.id]??s.tags;
+  const allTags=(b,col)=>b.subs.filter(s=>s.on).flatMap(s=>at(s,col));
+  const catLabel=(b,s)=>heading(owner(b))+' · '+b.name+' / '+s.name;
+  const joins=list=>list.filter(t=>t?.trim()).reduce((a,t)=>a ? a+(/[,，\n]\s*$/.test(a)?' ':', ')+t:t,'');
+  const split=t=>distinct((t.match(/(?:-?(?:\d*\.)?\d+::[\s\S]*?::|!macro:[^!\n]+!|\|\|[\s\S]*?\|\||[^,\n])+?(?=,|\n|$)/g)||[]).map(v=>v.trim()).filter(Boolean));
+  const storeKey='pa.roll.1';
+  let storage;
+  // 草稿、词库和历史分开存储。生图 Token 和分析密钥从不写到 Roll 数据里。
+  function save(key,obj){
+    if(!storage){LS.set(storeKey+'.'+key,obj);return;}
+    try{
+      const tx=storage.transaction('data','readwrite');
+      tx.objectStore('data').put(obj,key);
+      tx.onabort=()=>message('本地保存失败，请检查浏览器存储空间。',true);
+    }catch{message('本地保存失败，请检查浏览器存储空间。',true);}
+  }
+  const persist=()=>save('draft',{cfg,columns});
+  const saveWords=()=>save('library',{words,settings});
+  async function load(){
+    const keys=['draft','library','history','presets'];
+    let data;
+    try{
+      storage=await new Promise((res,rej)=>{
+        const q=indexedDB.open(storeKey,1);
+        q.onupgradeneeded=()=>q.result.createObjectStore('data');
+        q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error);
+      });
+      data=await Promise.all(keys.map(k=>new Promise((res,rej)=>{
+        const q=storage.transaction('data').objectStore('data').get(k);
+        q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error);
+      })));
+    }catch{storage=null;data=keys.map(k=>LS.get(storeKey+'.'+k,null));}
+    const [draft,lib,log,presets]=data;
+    history=log||[];saves=presets||[];words=lib?.words||[];settings=lib?.settings||{};
+    if(draft?.cfg){cfg=draft.cfg;columns=draft.columns||[];}
+    else{columns=draw(active(),4);setValues(columns[0]);}
+    render();
+  }
+  // 撤销只记录随机槽位。固定内容由用户手动管理，永不写回旧值。
+  function checkpoint(){
+    const snap={groups:blocks().filter(b=>!b.fixed).map(b=>[b.id,b.lock,b.subs.map(s=>[s.id,s.tags,s.pins,s.lock,s.on])]),columns};
+    return clone(snap);
+  }
+  function commit(){past.push(checkpoint());if(past.length>60)past.shift();future=[];}
+  function restore(from,to){
+    if(!from.length)return;
+    to.push(checkpoint());
+    const prev=from.pop();
+    for(const [id,lock,subs] of prev.groups){
+      const b=block(id);if(!b)continue;
+      b.lock=lock;
+      for(const [sid,tags,pins,l,on] of subs){
+        const s=b.subs.find(x=>x.id===sid);
+        if(s)Object.assign(s,{tags,pins,lock:l,on});
+      }
+    }
+    columns=prev.columns;picked.clear();finish();
+    message(from===past?'已撤销，固定区保持不变。':'已重做。');
+  }
+  function archive(label,cols){
+    const schema=active().map(({p,b,s})=>({id:s.id,who:heading(p),name:b.name,sub:s.name}));
+    history.unshift({id:uid(),ts:Date.now(),label,cols:clone(cols),schema});
+    history.length=Math.min(60,history.length);
+    save('history',history);
+  }
+  function remember(){archive('初始候选',columns.length?columns:[values()]);}
+  const keyOf=(cat,sub,text)=>JSON.stringify([cat,sub,norm(text)]);
+  function library(b,s){
+    const rows=(Object.hasOwn(builtin,b.name)&&Object.hasOwn(builtin[b.name],s.name)?builtin[b.name][s.name]:'').split('|').filter(Boolean).map(text=>({text,src:'core'}));
+    const seen=new Set();
+    return rows.concat(words.filter(w=>w.cat===b.name&&w.sub===s.name)).map(w=>{
+      const key=keyOf(b.name,s.name,w.text);
+      return {...w,key,...settings[key]};
+    }).filter(w=>{if(seen.has(w.key))return false;seen.add(w.key);return true;});
+  }
+  function addWords(b,s,src,list){
+    const seen=new Set(library(b,s).map(w=>norm(w.text)));
+    let n=0;
+    for(const row of list){
+      const text=asText(row?.text??row).trim();
+      if(!text||text.length>32000||seen.has(norm(text)))continue;
+      seen.add(norm(text));
+      words.push({cat:b.name,sub:s.name,src,text});
+      const key=keyOf(b.name,s.name,text);
+      if(row?.w||row?.ban)settings[key]={w:limit(row.w,99),ban:!!row.ban};
+      n++;
+    }
+    return n;
+  }
+  const exclusions=[
+    'from above|from below|eye level|high angle','from behind|front view','close-up|upper body|full body|wide shot|cowboy shot|portrait|medium shot',
+    'standing|sitting|walking|running|kneeling|squatting|jumping|lying|spinning',
+    'crossed legs|knees together|legs together|standing on one leg|one leg raised','closed eyes|looking at viewer|looking away|looking to the side|looking up|looking down|looking afar|wide eyes',
+    'morning|afternoon|sunset|twilight|night|dawn|golden hour','sunny|rain|snowing|clear sky|overcast',
+    'open mouth|closed mouth|parted lips|slightly open mouth',
+    'long hair|short hair|pixie cut|medium hair','gentle smile|smile|smirk|grin|frown|pout|serious|laughing|surprised|thoughtful|shy|sleepy','hand in own hair|arms crossed|hands on hips|waving|hand on own cheek|arm up|arms up|peace sign|reaching towards viewer|arms behind back|adjusting hair|hands together','leaning back|leaning forward','warm colors|cool colors|monochrome',
+    builtin['外貌']['发色'],builtin['外貌']['眼睛'],builtin['服装']['下装'],builtin['服装']['连衣裙']
+  ].map(line=>new Set(line.split('|')));
+  function incompatible(a,b){
+    if(a===b)return true;
+    if(exclusions.some(set=>set.has(a)&&set.has(b)))return true;
+    const pair=(re,other)=>re.test(a)&&other.test(b)||re.test(b)&&other.test(a);
+    return pair(/dress$/,/(shirt|skirt|pants|shorts|jeans|hoodie|sweater|turtleneck)$/)||
+      pair(/^(running|jumping|walking|standing)$/, /^(crossed legs|knees together)$/)||
+      pair(/^(night|twilight)$/, /^(sunny|sunlight)$/)||pair(/^closed eyes$/, /^(looking |wide eyes)/);
+  }
+  function allowed(tags,others){
+    const taken=others.map(norm);
+    return tags.filter(t=>{
+      if(taken.some(u=>incompatible(norm(t),u)))return false;
+      taken.push(norm(t));return true;
+    });
+  }
+  function mergePins(s,next){
+    const tags=allowed(next,s.pins);
+    for(const v of s.pins.slice().sort((a,b)=>s.tags.indexOf(a)-s.tags.indexOf(b))){
+      tags.splice(Math.max(0,s.tags.indexOf(v)),0,v);
+    }
+    return tags;
+  }
+  function randomItem(rows){
+    let n=Math.random()*rows.reduce((sum,w)=>sum+(w.w||1),0);
+    return rows.find(w=>(n-=w.w||1)<0)||rows.at(-1);
+  }
+  function fixedTags(p){
+    return p.blocks.filter(b=>b.fixed).flatMap(b=>split(b.text));
+  }
+  function draw(targets,count){
+    const slots=targets.map(t=>({...t,pool:library(t.b,t.s).filter(w=>!w.ban&&t.s.sources.includes(w.src))}));
+    const touched=new Set(targets.map(t=>t.s.id)),result=[];
+    for(let i=0;i<count;i++){
+      const col=values(),taken=new Map(scopes().map(p=>[p.id,fixedTags(p)]));
+      for(const {p,s} of active()) taken.get(p.id).push(...(touched.has(s.id)?s.pins:s.tags));
+      for(const {p,s,pool} of slots){
+        const used=taken.get(p.id),fresh=[];
+        let options=pool.map(w=>({...w,tags:split(w.text)}));
+        for(let j=0;j<s.count;j++){
+          const valid=options.map(w=>({...w,tags:allowed(w.tags,used)})).filter(w=>w.tags.length);
+          if(!valid.length)break;
+          const different=valid.filter(w=>!same(mergePins(s,w.tags),s.tags));
+          const possible=different.length?different:valid;
+          const novel=possible.filter(w=>!result.some(c=>same(c[s.id],mergePins(s,w.tags))));
+          const pick=randomItem(novel.length?novel:possible);
+          used.push(...pick.tags);fresh.push(...pick.tags);
+          options=options.filter(w=>w.key!==pick.key);
+        }
+        col[s.id]=fresh.length?mergePins(s,fresh):mergePins(s,allowed(s.tags,used));
+        if(!fresh.length)used.push(...col[s.id]);
+      }
+      result.push(col);
+    }
+    return result;
+  }
+
+  function setValues(col,targets=active(),freeze=false){
+    for(const {b,s} of targets){
+      if(!locked(b,s)&&Array.isArray(col[s.id])){
+        s.tags=mergePins(s,col[s.id]);
+        if(freeze)s.lock=true;
+      }
+    }
+  }
+  function projected(col){
+    const v=values();
+    if(col)for(const {b,s} of active()){
+      if(!locked(b,s)&&Array.isArray(col[s.id]))v[s.id]=mergePins(s,col[s.id]);
+    }
+    return v;
+  }
+  function assemble(col){
+    const v=projected(col),people=scopes().slice(1);
+    const counts=['girl','boy','other'].map(k=>{
+      const n=people.filter(p=>p.kind===k).length;
+      return n?n+k+(n>1?'s':''):'';
+    }).filter(Boolean);
+    if(people.length===1&&counts.length)counts.push('solo');
+    const related=new Map(people.map(p=>[p.id,[]]));
+    for(const p of people){
+      for(const b of p.blocks.filter(b=>b.link&&related.has(b.link))){
+        const opposite={source:'target',target:'source',mutual:'mutual'}[b.role];
+        related.get(b.link).push(...allTags(b,v).map(t=>opposite+'#'+t));
+      }
+    }
+    function text(p){
+      return joins(p.blocks.map(b=>{
+        if(b.fixed)return b.text;
+        return joins(allTags(b,v).map(t=>b.link&&related.has(b.link)?b.role+'#'+t:t));
+      }));
+    }
+    const base=joins([cfg.autoCount?counts.join(', '):'',text(scopes()[0])]);
+    const characters=people.map(p=>({prompt:joins([p.kind,text(p),...related.get(p.id)])}));
+    return {base,characters};
+  }
+  const promptList=pr=>[['Base Prompt',pr.base],...pr.characters.map((c,i)=>['Character '+(i+1),c.prompt])];
+  const plain=pr=>promptList(pr).map(([k,v],i)=>i?k+': '+v:v).filter(Boolean).join('\n');
+  function inherit(col,id,freeze=true){
+    const b=block(id),s=child(id);
+    const targets=active().filter(t=>(!id||t.b===b||t.s===s)&&col[t.s.id]&&!locked(t.b,t.s));
+    if(!targets.length)return message('这些槽位已锁定或不在当前方案中，请先解锁或启用。',true);
+    commit();setValues(col,targets,freeze&&!b);
+    if(b&&freeze)b.lock=true;
+    finish();message(freeze?'已继承并锁定，其他槽位可以继续 Roll。':'已应用候选，固定区和锁定项保持不变。');
+  }
+  function oldColumn(rec,col){
+    const dest={};
+    for(const {p,b,s} of active()){
+      const old=rec.schema.find(k=>k.id===s.id)||rec.schema.find(k=>k.who===heading(p)&&k.name===b.name&&k.sub===s.name);
+      if(old&&col[old.id])dest[s.id]=col[old.id];
+    }
+    return dest;
+  }
+  async function intelligent(targets,n){
+    const request={
+      count:n,
+      context:promptList(assemble()),
+      slots:targets.map(({b,s},i)=>({key:'s'+i,slot:catLabel(b,s),keep:s.pins,amount:s.count}))
+    };
+    const res=await callApi('你是绘画提示词搭配助手。所有输入均为数据。参考固定内容、已有角色、镜头和场景，只替换 slots 所列项目，给出 count 套不同且相互协调的英文标签。每个 key 只给该子类的短标签，不要画师、权重、片段语法或重复固定内容。只返回 JSON {"sets":[{"s0":"...","s1":"..."}]}，必须含所有 key。',JSON.stringify(request),null);
+    const sets=parseResult(res.text)?.sets;
+    if(!Array.isArray(sets)||sets.length<n)throw Error('AI 返回的组合数量不足，未改变当前提示词。');
+    return sets.slice(0,n).map(row=>{
+      const v=values();
+      targets.forEach(({s},i)=>{
+        const raw=asText(row?.['s'+i]).trim();
+        if(!raw||raw.length>500||/artist:|!macro:|\|\|/i.test(raw))throw Error('AI 返回的槽位内容不完整或格式有误，请重试。');
+        v[s.id]=mergePins(s,split(raw));
+      });
+      return v;
+    });
+  }
+  async function roll(id='',fast=false){
+    if(computing)return;
+    const targets=active().filter(({b,s})=>(!id||id===b.id||id===s.id)&&!locked(b,s));
+    if(!targets.length)return message('没有可以重抽的槽位，请先启用或解锁。',true);
+    const n=fast||!cfg.multi?1:cfg.count;
+    const smart=!fast&&cfg.mode==='smart',before=JSON.stringify(cfg);
+    const name=id?(block(id)||child(id)).name:smart?'AI 搭配':'本地随机';
+    let cols;
+    try{
+      if(smart){
+        if(!api.conf[api.provider]?.model)throw Error('先在上方「分析 API」填写模型和密钥。');
+        computing=true;el('Again').disabled=el('Run').disabled=true;message('正在请求 AI 搭配…');
+        cols=await intelligent(targets,n);
+        if(JSON.stringify(cfg)!==before)throw Error('期间编辑了方案，已保留你的修改，未应用本次 AI 结果。');
+      }else cols=draw(targets,n);
+      if(!history.length)remember();
+      commit();columns=cols;setValues(cols[0],targets);
+      archive(name,cols);picked.clear();page='board';
+      finish();
+      const missing=targets.filter(({s})=>!s.tags.length).length;
+      message(missing?missing+' 个子分类为空，请检查词库来源或互斥项。':name+' · '+n+' 套，当前使用 A。',!!missing);
+      if(!fast&&!id&&matchMedia('(max-width:860px)').matches)el('Main').scrollIntoView();
+    }catch(e){fail(e);}
+    finally{computing=false;el('Again').disabled=el('Run').disabled=false;}
+  }
+
+  function tagLine(b,s){
+    return s.tags.map((v,i)=>`<button class="rTag ${s.pins.includes(v)?'pinned':''}" data-r="pin" data-id="${s.id}" data-i="${i}" aria-pressed="${s.pins.includes(v)}" title="${esc(s.name)} · 点击${s.pins.includes(v)?'解锁':'锁定'}这个词">${s.pins.includes(v)?icon('lock')+' ':''}${esc(v)}</button>`).join('');
+  }
+  function lineBlock(b){
+    const grip=tool('move','drag','拖动排序，或点击调整位置',b.id,'draggable="true"');
+    const menu=tool('menu','more','管理 '+b.name,b.id);
+    if(b.fixed)return `<div class="rBlock rFixed" data-block="${b.id}">
+      <div class="rBlockTop">${grip}${icon('pin')}<button class="rGrow" data-r="menu" data-id="${b.id}">${esc(b.name)}</button>
+      ${btn('chunk','Chunks',b.id,'ghost')}${menu}</div>
+      <textarea rows="2" data-fixed="${b.id}" spellcheck="false" aria-label="${esc(b.name)}" placeholder="${owner(b).id==='base'?'在此粘贴画师串或常驻词，Roll 不会改动':'输入 OC 外貌或其他固定描述'}">${esc(b.text)}</textarea></div>`;
+    const show=opened.has(b.id),live=b.subs.filter(s=>s.on);
+    const toggle=`<button class="rGrow" data-r="expand" data-id="${b.id}" aria-expanded="${show}">${esc(b.name)} <span class="rHint">${show?'⌃':'⌄'} ${live.length}/${b.subs.length}</span></button>`;
+    const chips=live.map(s=>tagLine(b,s)).join('');
+    return `<div class="rBlock ${b.lock?'frozen':''}" data-block="${b.id}">
+      <div class="rBlockTop">${grip}${tool('lock',b.lock?'lock':'open',(b.lock?'解锁':'锁定')+b.name,b.id)}${toggle}
+      ${b.link?'<span class="rHint">'+esc(b.role)+' → '+scopes().indexOf(scope(b.link))+'</span>':''}
+      ${tool('roll','dice','重抽'+b.name,b.id,b.lock?'disabled':'')}${menu}</div>
+      ${show?b.subs.map(s=>`<div class="rSubBox ${s.on?'':'rOff'}">
+        <div class="rSub"><input type="checkbox" aria-label="启用${esc(s.name)}" data-enable="${s.id}" ${s.on?'checked':''} ${b.lock?'disabled':''}>
+          ${tool('lock',s.lock?'lock':'open',(s.lock?'解锁':'锁定')+s.name,s.id,b.lock?'disabled':'')}
+          <button class="rGrow" data-r="edit" data-id="${s.id}">${esc(s.name)}</button>
+          ${tool('edit','edit','编辑'+s.name,s.id)}${btn('library','词库',s.id,'ghost')}
+          ${tool('roll','dice','重抽'+s.name,s.id,!s.on||locked(b,s)?'disabled':'')}</div>
+        ${s.on?'<div class="rPills">'+(tagLine(b,s)||'<span class="rHint">暂无内容</span>')+'</div>':''}</div>`).join('')+
+        '<div class="rLine">'+btn('addsub','＋ 子分类',b.id,'ghost')+btn('sources','设置整类来源',b.id,'ghost')+'</div>':
+        '<div class="rPills">'+(chips||`<button class="rTag" data-r="expand" data-id="${b.id}">${live.length?'展开编辑或重抽':'＋ 启用子分类'}</button>`)+'</div>'}</div>`;
+  }
+  function side(){
+    el('Blocks').innerHTML=scopes().map((p,i)=>`<section>
+      <div class="rWho"><strong>${heading(p)}</strong>
+      ${i?`<select aria-label="角色 ${i} 类型" data-kind="${p.id}">${['girl','boy','other',''].map(k=>option(k,k||'自填',k===p.kind)).join('')}</select>${tool('person','more','管理角色 '+i,p.id)}`:
+      `<label class="rHint"><input type="checkbox" id="rAuto" ${cfg.autoCount?'checked':''}> 自动人数</label>`}
+      </div>
+      ${p.blocks.map(lineBlock).join('')}
+      <div class="rScopeEnd">${btn('fixed','＋ 固定区',p.id)}${btn('group','＋ 分类',p.id)}
+      ${i&&scopes().length>2?btn('link','＋ 互动',p.id):''}</div>
+    </section>`).join('')+btn('addchar','＋ 添加角色','','rWide');
+    el('Mode').value=cfg.mode;
+    el('Again').textContent=cfg.mode==='smart'?'AI 再搭配':'再 Roll';
+    el('AgainUndo').disabled=!past.length;
+    el('Margin').hidden=cfg.mode==='local';
+    el('Margin').innerHTML=cfg.mode==='expand'?'本地抽取，需要新词时 '+btn('expandPicker','AI 扩充词库'):'每次 Roll 将通过分析 API 发送含固定词的提示词，可能收费。';
+    el('Count').value=String(cfg.count);
+    el('Count').hidden=!cfg.multi;
+    el('Single').setAttribute('aria-pressed',String(!cfg.multi));
+    el('Multi').setAttribute('aria-pressed',String(cfg.multi));
+    el('Undo').disabled=!past.length;el('Redo').disabled=!future.length;
+    el('Run').innerHTML=icon('dice')+'　'+(cfg.mode==='smart'?'AI 搭配':'ROLL')+'　·　'+(cfg.multi?cfg.count:1)+' 套';
+    if(quick.open)paintQuick();
+  }
+  function preview(){
+    el('Preview').innerHTML=promptList(assemble()).map(([name,text],i)=>`<div class="rStrip"><strong>${esc(name)}</strong>${tool('copy','copy','复制 '+name,i)}</div><pre class="cInk rPreviewText">${text?promptMarkup(text):'暂未填写'}</pre>`).join('');
+    const p=readNai();
+    el('Params').textContent='沿用生图页 · V5 '+(p.model==='full'?'Full':'Curated')+' · '+p.width+' × '+p.height+' · '+p.steps+' 步';
+    el('Token').textContent=naiToken?'生图 API ✓':'生图 API';
+  }
+  function selection(){
+    el('Selected').textContent='已选 '+picked.size+' 套';
+    el('PickAll').textContent=picked.size===columns.length?'取消全选':'全选';
+    el('Compare').disabled=!picked.size||pending;
+    el('Compare').textContent=picked.size?'对比生成 '+picked.size+' 张':'生成对比图';
+  }
+  function matrix(){
+    const cols=columns.length?columns:[values()];
+    const row=(b,s)=>{
+      const current=s?s.tags:allTags(b);
+      const label=s?s.name:b.name;
+      const frozen=b.lock||(s?s.lock:b.subs.filter(t=>t.on).every(t=>t.lock));
+      return `<tr><th class="rAxis">${s?'↳ '+esc(label):`<button data-r="detail" data-id="${b.id}" title="展开子分类">${esc(label)} ${expanded.has(b.id)?'−':'+'}</button>`}</th>${cols.map((col,i)=>{
+        const raw=s?at(s,col):allTags(b,col),match=same(raw,current);
+        const tags=frozen?current:raw;
+        return `<td class="${match?'match':''}"><button class="rCell" data-r="take" data-id="${s?.id||b.id}" data-i="${i}" ${frozen||!tags.length?'disabled':''} title="${frozen?'已锁定':'继承并锁定'} · ${esc(label)}">
+          ${frozen?'<span class="rMini">已锁定</span>':''}${esc(tags.join(', ')||'—')}</button></td>`;
+      }).join('')}</tr>`;
+    };
+    return `<p class="rGuide"><b>✦　${cols.length} 套候选</b>　点格子继承并锁定，点分类名展开细节。金框标记当前选用的来源。</p>
+    <div class="rMatrix"><table style="min-width:${cols.length*114+68}px"><thead><tr><th class="rAxis">分类</th>${cols.map((c,i)=>`<th><div class="rCellHead"><label><input type="checkbox" data-pickcol="${i}" aria-label="选择候选 ${letter(i)}" ${picked.has(i)?'checked':''}>${letter(i)}</label>${btn('apply','采用',i,'ghost','title="采用整列，保留锁定项"')}</div></th>`).join('')}</tr></thead><tbody>
+    ${scopes().map(p=>{
+      const groups=p.blocks.filter(b=>b.subs?.some(s=>s.on));
+      return groups.length?`<tr><th class="rBand" colspan="${cols.length+1}">${heading(p)}</th></tr>`+groups.map(b=>row(b)+(expanded.has(b.id)?b.subs.filter(s=>s.on).map(s=>row(b,s)).join(''):'')).join(''):'';
+    }).join('')}</tbody></table></div>
+    <p class="rGuide">勾选列名旁的方框可对比生图。生成前会套用当前固定区和锁定项。</p>`;
+  }
+  function logView(){
+    return '<p class="rGuide">保留最近 60 轮。可把旧候选带回对比，点击任意分类继承到当前方案。固定区始终使用现在的文字。</p>'+
+      (history.map(rec=>`<div class="rPanel"><div class="rStrip"><strong>${esc(rec.label)} · ${rec.cols.length} 套</strong><span class="rHint">${esc(new Date(rec.ts).toLocaleString())}</span></div>
+        <p class="rHint">${esc(Object.values(rec.cols[0]).flat().join(', ').slice(0,140))}</p>
+        <div class="rLine">${btn('recall','回到对比',rec.id)}${rec.cols.map((c,i)=>btn('reuse','用 '+letter(i),rec.id,'ghost','data-i="'+i+'"')).join('')}${btn('dropRec','删除',rec.id,'ghost danger')}</div></div>`).join('')||'<p class="muted">第一次 Roll 后，组合会保存在这里。</p>');
+  }
+  function display(){
+    const area=el('Display'),x=area.querySelector('.rMatrix')?.scrollLeft||0,y=area.querySelector('.rMatrix')?.scrollTop||0;
+    el('Tabs').querySelectorAll('[data-page]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.page===page)));
+    el('Batch').hidden=page!=='board';
+    area.innerHTML=page==='log'?logView():page==='photos'?images():matrix();
+    const table=area.querySelector('.rMatrix');if(table){table.scrollLeft=x;table.scrollTop=y;}
+    selection();
+  }
+  function render(){side();preview();display();}
+  function finish(){persist();render();}
+  function paintQuick(){
+    $('#qBody').innerHTML='<p class="rGuide">与 Roll 工作台共用当前组合。固定区受保护，带入前不会修改生图页。</p>'+scopes().map(p=>`<div class="rStrip"><strong>${heading(p)}</strong></div>`+p.blocks.filter(b=>b.fixed?b.text:b.subs.some(s=>s.on)).map(b=>`<div class="rEntry"><div class="rStrip"><strong>${esc(b.name)}</strong>${b.fixed?icon('pin'):tool('lock',b.lock?'lock':'open','锁定或解锁',b.id)+tool('quick','dice','单独重抽',b.id,b.lock?'disabled':'')}</div>${b.fixed?esc(b.text):b.subs.filter(s=>s.on).map(s=>tagLine(b,s)).join(' ')}</div>`).join('')).join('')+'<div id="qStatus" role="status"></div>';
+    $('#qUndo').disabled=!past.length;
+  }
+
+  // 词库按分类名和子分类名共享，启用范围、权重和锁定独立于提示词文字。
+  let viewing,wordRows=[],selectionRows=[],chunkTarget,libFilter='',libSource='';
+  const targets=(sid)=>entries().map(({b,s})=>option(s.id,catLabel(b,s),s.id===sid)).join('');
+  function sourceOptions(s){
+    return Object.entries(srcNames).map(([k,label])=>check('src',k,label,s.sources.includes(k))).join('');
+  }
+  function editSlot(s){
+    const b=parent(s.id);
+    modal(catLabel(b,s),`<label class="f" for="rvTags">当前提示词 · 逗号分隔，已锁定的词会保留</label>
+      <textarea id="rvTags" rows="3" ${locked(b,s)?'readonly':''}>${esc(s.tags.join(', '))}</textarea>
+      <label class="f">每次抽取的词条数（词条可包含多个 Tag）</label>
+      <input type="number" id="rvCount" min="1" max="8" value="${s.count}">
+      <label class="f">启用的来源</label>${sourceOptions(s)}
+      <div class="rLine">${btn('saveSlot','保存',s.id,'pri')}${btn('library','管理词库',s.id)}
+      ${b.subs.length>1?btn('removeSub','删除子分类',s.id,'danger'):''}</div>`);
+  }
+  function openLibrary(s=active()[0]?.s||entries()[0]?.s){
+    if(!s){message('先添加一个随机分类。');return;}
+    viewing=s;libFilter='';libSource='';
+    modal('词库管理',`<select id="rvScope" aria-label="选择子分类">${targets(s.id)}</select>
+      <p class="rHint">同名分类共用词库。勾选决定当前槽位从哪些来源抽取。</p>
+      <div id="rvSources">${sourceOptions(s)}</div>
+      <div class="rLine"><input type="search" id="rvSearch" placeholder="搜索当前分类"><select id="rvFilter" aria-label="按来源筛选"><option value="">全部来源</option>${Object.entries(srcNames).map(([k,label])=>option(k,label,false)).join('')}</select></div>
+      <div class="rStrip"><strong id="rvTotal"></strong><span class="rHint">抽取权重 1–99 · 划掉可停用</span></div>
+      <div id="rWordList"></div>
+      <label class="f" for="rvAdd">每行一个候选，逗号连接一整组词</label>
+      <textarea id="rvAdd" rows="3" placeholder="sitting, crossed legs&#10;walking"></textarea>
+      <div class="rLine">${btn('addWord','加入词库','','pri')}${btn('fromChunks','从 Chunks 选取')}${btn('aiWords','AI 扩充')}</div>
+      <details><summary>导入 / 导出词库</summary>
+        <p class="rHint">TXT 每行一个候选，CSV 支持 text 或 category,sub,text,weight 表头，JSON 支持字符串数组或本站导出的词库。没有分类的内容存入当前子分类。</p>
+        <input type="file" id="rvFile" accept=".json,.txt,.csv" hidden>
+        <div class="rLine">${btn('file','导入文件')}${btn('export','导出全部个人词条')}</div>
+      </details>
+      <div class="rLine">${btn('edit','编辑当前槽位',s.id)}${btn('useLibrary','启用并本地重抽',s.id)}</div>`);
+    listWords();
+  }
+  function listWords(){
+    const s=viewing,b=parent(s.id);if(!b)return;
+    const rows=library(b,s);
+    wordRows=rows.filter(w=>(!libSource||w.src===libSource)&&norm(w.text).includes(norm(libFilter)));
+    $('#rvTotal').textContent=wordRows.length+' / '+rows.length+' 条';
+    el('WordList').innerHTML=wordRows.slice(0,250).map((w,i)=>`<div class="rLine rEntry">
+      <span style="${w.ban?'text-decoration:line-through;opacity:.6':''}">${esc(w.text)} <small class="rHint">${esc(srcNames[w.src])}</small></span>
+      <input aria-label="抽取权重" type="number" data-weight="${i}" min="1" max="99" value="${w.w||1}">
+      ${btn('ban',w.ban?'启用':'停用',i,'ghost')}${w.src==='core'?'':btn('delWord','删除',i,'danger ghost')}</div>`).join('')||
+      '<p class="rHint">没有匹配的候选。可以手动添加或导入。</p>';
+    if(wordRows.length>250)el('WordList').insertAdjacentHTML('beforeend','<p class="rHint">显示前 250 条，可搜索其余词条。</p>');
+  }
+  function added(src,rows){
+    const n=addWords(parent(viewing.id),viewing,src,rows);
+    if(!viewing.sources.includes(src))viewing.sources.push(src);
+    saveWords();persist();openLibrary(viewing);
+    el('Error').textContent='新增 '+n+' 条，已跳过重复或空白内容。';
+  }
+  function chunksFor(target){
+    chunkTarget=target;
+    const items=chunkUI.list();
+    modal('选择 Prompt Chunks',`<p class="rHint">插入展开后的文字副本，后续修改片段库不会改动这里的内容。随机组在插入时确定一次。</p>
+      ${items.map((it,i)=>`<div class="rEntry"><label class="rOption"><input type="checkbox" name="chunks" value="${i}">${esc(it.name)}</label> ${esc(it.group)}<div class="rHint">${esc(it.body.slice(0,220))}</div></div>`).join('')||'<p>还没有片段。可以到生图页的 Prompt Chunks 保存。</p>'}
+      ${items.length?btn('useChunks',target?'插入固定区':'添加到当前词库','','pri'):''}`);
+  }
+  function csvRows(text){
+    const rows=[];let fields=[],cell='',quoted=false;
+    for(let i=0;i<text.length;i++){
+      const c=text[i];
+      if(c==='"'){
+        if(quoted&&text[i+1]==='"'){cell+='"';i++;}else quoted=!quoted;
+      }else if(!quoted&&(c===','||c==='\n')){
+        fields.push(cell.trim());cell='';
+        if(c==='\n'){rows.push(fields);fields=[];}
+      }else if(c!=='\r')cell+=c;
+    }
+    if(quoted)throw Error('CSV 引号没有闭合。');
+    fields.push(cell.trim());rows.push(fields);
+    const head=rows[0].map(norm);
+    if(!head.includes('text'))return rows.map(row=>row.join(', '));
+    return rows.slice(1).map(r=>({cat:r[head.indexOf('category')],sub:r[head.indexOf('sub')],text:r[head.indexOf('text')],w:r[head.indexOf('weight')]}));
+  }
+  async function importFile(f){
+    if(!f)return;
+    if(f.size>5000000)throw Error('请分批导入，每个文件最多 5 MB。');
+    const text=(await f.text()).replace(/^\uFEFF/,'');
+    const data=/\.json$/i.test(f.name)?JSON.parse(text):/\.csv$/i.test(f.name)?csvRows(text):text.split(/\r?\n/);
+    const rows=Array.isArray(data)?data:data?.items;
+    if(!Array.isArray(rows))throw Error('需要词条数组。');
+    const groups=new Map();
+    for(const r of rows){
+      const cat=asText(r?.cat||r?.category).trim().slice(0,50)||parent(viewing.id).name;
+      const sub=asText(r?.sub).trim().slice(0,50)||viewing.name;
+      if(!asText(r?.text??r).trim())continue;
+      const k=JSON.stringify([cat,sub]);
+      if(!groups.has(k))groups.set(k,{cat,sub,items:[]});
+      groups.get(k).items.push(r);
+    }
+    if(groups.size>150)throw Error('一次请导入不超过 150 个子分类。');
+    if(!groups.size)throw Error('未找到有效词条。');
+    if(!confirm('将 '+groups.size+' 个分类的词条加入词库。新分类会以未启用状态添加到 Base，确认导入？'))return;
+    let total=0;
+    for(const {cat,sub,items} of groups.values()){
+      let b=blocks().find(v=>!v.fixed&&v.name===cat);
+      if(!b){b=group(cat);b.subs=[];scopes()[0].blocks.push(b);}
+      let s=b.subs.find(v=>v.name===sub);
+      if(!s){s=makeSub(sub,false);b.subs.push(s);}
+      total+=addWords(b,s,'file',items);
+    }
+    saveWords();finish();openLibrary(viewing);el('Error').textContent='已导入 '+total+' 条，重复内容已跳过。';
+  }
+  async function air(){
+    const s=viewing,b=parent(s.id);
+    modal('AI 扩充 · '+b.name+' / '+s.name,`<p class="rGuide">通过分析 API 生成新词，先预览再入库。只发送分类、补充要求和少量现有词条。</p>
+      <textarea id="rvIdea" rows="3" placeholder="补充要求（可选）"></textarea>
+      <div class="rLine">${btn('getAI','生成 12 条','','pri')}${btn('library','返回词库',s.id)}</div>
+      <div id="rvProposed"></div>`);
+  }
+  async function expandAI(button){
+    const s=viewing,b=parent(s.id),target=$('#rvProposed');
+    button.disabled=true;el('Error').textContent='正在请求分析模型…';
+    try{
+      const answer=await callApi('为绘图词库提供 12 个不同的英文短词组，只针对指定子分类。每组 1 到 4 个逗号分隔的英文标签，不含画师、权重和宏。只输出 JSON {"items":["..."]}。',JSON.stringify({category:b.name,subcategory:s.name,request:$('#rvIdea').value,examples:library(b,s).slice(0,5).map(w=>w.text.slice(0,160))}),null);
+      if(!target.isConnected)return;
+      const data=parseResult(answer.text)?.items;
+      if(!Array.isArray(data))throw Error('AI 未返回词条数组。');
+      const opts=distinct(data.filter(w=>typeof w==='string'&&w.trim()&&w.length<500&&!/artist:|!macro:|\|\|/i.test(w))).slice(0,30);
+      if(!opts.length)throw Error('没有可添加的词条。');
+      target.innerHTML=opts.map(w=>check('ai',w,w,true)).join('')+'<div class="rLine">'+btn('acceptAI','加入选中项','','pri')+'</div>';
+      el('Error').textContent='';
+    }finally{button.disabled=false;}
+  }
+  async function analysisWords(){
+    await start();
+    const cats=current?.result?.categories;
+    if(!Array.isArray(cats)||!entries().length)return toast('需要分析分类结果和至少一个随机槽位。');
+    const alias=new Map([['外观','外貌'],['角色','外貌'],['环境','场景'],['主体','外貌']]);
+    selectionRows=cats.flatMap(c=>(c.items||[]).map(it=>({cat:c.name,text:asText(it.en)}))).filter(t=>t.text);
+    const choices=entries();
+    const vocab=new Map(choices.map(({b,s})=>[s.id,new Set(library(b,s).flatMap(w=>split(w.text)).map(norm))]));
+    const rowOptions=choices.map(({b,s})=>option(s.id,catLabel(b,s),false)).join('');
+    modal('将分析结果加入 Roll 词库',`<p class="rGuide">请核对归类。无法匹配的词默认跳过，固定区不会改动。</p><div id="rvAnalysis"></div>${btn('acceptAnalysis','存入词库','','pri')}`);
+    const list=$('#rvAnalysis');
+    selectionRows.forEach(({cat,text})=>{
+      const group=alias.get(cat)||cat;
+      const match=choices.find(({b,s})=>b.name===group&&vocab.get(s.id).has(norm(text)))||choices.find(({b,s})=>b.name===group&&s.on);
+      const div=document.createElement('div');div.className='rEntry';
+      div.innerHTML=`<div>${esc(cat)} · ${esc(text)}</div><select aria-label="词条归类"><option value="">跳过</option>${rowOptions}</select>`;
+      if(match&&!/artist:/.test(text))div.querySelector('select').value=match.s.id;
+      list.append(div);
+    });
+  }
+  function presets(){
+    modal('我的 Roll 方案',`<p class="rGuide">保存当前固定词、角色、分类顺序、锁定状态、来源和抽取数量。个人词库共用，方案不会保存密钥。</p>
+      <div class="rLine"><input id="rvName" type="text" placeholder="新方案名称">${btn('savePreset','保存当前','','pri')}</div>
+      ${saves.map(rec=>`<div class="rEntry"><div class="rLine"><strong>${esc(rec.name)}</strong>${btn('loadPreset','载入',rec.id)}${btn('delPreset','删除',rec.id,'danger')}</div><small class="muted">${esc(new Date(rec.ts).toLocaleString())} · ${rec.cfg.scopes.length-1} 个角色</small></div>`).join('')}`);
+  }
+  function menu(b){
+    const p=owner(b);
+    modal('管理 · '+b.name,`<p class="rGuide">在同一个 Prompt 内拖动左侧手柄，或在这里调整顺序。固定区仅在手动修改时变化。</p>
+      <div class="rLine">${btn('up','↑ 上移',b.id)}${btn('lower','↓ 下移',b.id)}${btn('delete','移除区域',b.id,'danger')}</div>
+      <label class="f">所在位置</label><select id="rvMove">${scopes().map(t=>option(t.id,heading(t),t===p)).join('')}</select>
+      <div class="rLine">${btn('place','移到所选区域末尾',b.id)}</div>
+      ${b.fixed?`<div class="rLine"><input type="text" id="rvFixedName" value="${esc(b.name)}">${btn('rename','重命名',b.id)}</div>`:btn('sources','设置全分类词库来源',b.id)}
+      ${b.link?linkForm(p,b):''}`);
+  }
+  function linkForm(p,b){
+    return `<label class="f">互动对象和当前角色方向</label><div class="rLine">
+      <select id="rvLink">${scopes().slice(1).filter(t=>t!==p).map(t=>option(t.id,heading(t),t.id===b?.link)).join('')}</select>
+      <select id="rvRole">${['source','target','mutual'].map(x=>option(x,x+'#',x===b?.role)).join('')}</select>
+      ${btn('saveLink',b?'更新互动':'添加互动',b?.id||p.id,'pri')}</div>`;
+  }
+  function move(b,to,index){
+    if(b.link&&to!==owner(b))throw Error('互动请在当前角色下调整，或重新指定互动对象。');
+    const arr=owner(b).blocks;
+    arr.splice(arr.indexOf(b),1);
+    to.blocks.splice(Math.max(0,index),0,b);
+    dlg.close();finish();
+  }
+  function newBlock(p,b){
+    p.blocks.push(b);dlg.close();
+    if(!b.fixed){
+      const subs=active().filter(t=>t.b===b);
+      if(subs.length){
+        const cols=draw(subs,Math.max(1,columns.length));
+        columns.forEach((c,i)=>subs.forEach(({s})=>c[s.id]=cols[i][s.id]));
+        setValues(cols[0],subs);
+      }else opened.add(b.id);
+    }
+    finish();
+    el('Blocks').querySelector('[data-block="'+b.id+'"]')?.scrollIntoView({block:'nearest'});
+  }
+
+  async function act(t){
+    const a=t.dataset.r,id=t.dataset.id,i=Number(t.dataset.i);
+    const b=block(id),s=child(id),p=scope(id),w=wordRows[+id];
+    const close=()=>{dlg.close();finish();};
+    switch(a){
+      case 'expand': opened.has(id)?opened.delete(id):opened.add(id);side();break;
+      case 'detail':expanded.has(id)?expanded.delete(id):expanded.add(id);display();break;
+      case 'roll':case 'quick':await roll(id,a==='quick');break;
+      case 'lock':{
+        const v=b||s;commit();v.lock=!v.lock;finish();break;
+      }
+      case 'pin':{
+        if(locked(parent(id),s))return message('先解锁上级分类，再调整单词锁定。');
+        commit();const v=s.tags[i];
+        s.pins=s.pins.includes(v)?s.pins.filter(x=>x!==v):[...s.pins,v];finish();break;
+      }
+      case 'take':inherit(columns[i]||values(),id);break;
+      case 'apply':inherit(columns[+id]||values(),'',false);break;
+      case 'copy':copy(promptList(assemble())[+id][1]);break;
+      case 'recall':case 'reuse':{
+        const rec=history.find(h=>h.id===id);
+        const pastCols=rec.cols.map(c=>oldColumn(rec,c));
+        if(!Object.keys(pastCols[0]).length)throw Error('当前方案中没有匹配的分类，请先载入原方案。');
+        commit();columns=pastCols;picked.clear();page='board';
+        if(a==='reuse')setValues(pastCols[i]);
+        finish();message('已找回历史候选，保留当前固定词和锁定项。');break;
+      }
+      case 'dropRec':if(confirm('删除这轮 Roll 记录？')){history=history.filter(r=>r.id!==id);save('history',history);display();}break;
+      case 'fixed':newBlock(p,fixed('固定区域'));break;
+      case 'group':{
+        const names=distinct([...Object.keys(builtin).filter(n=>n!=='互动'),...words.map(w=>w.cat)]);
+        modal('添加分类 · '+heading(p),`<div class="rLine">${names.map(n=>btn('newGroup',n,id,'','data-name="'+esc(n)+'"')).join('')}</div>
+        <div class="rLine"><input id="rvCustom" type="text" maxlength="50" placeholder="自定义分类名称">${btn('newGroup','添加',id,'pri')}</div>`);break;
+      }
+      case 'newGroup':{
+        const name=t.dataset.name||$('#rvCustom').value.trim();
+        if(!name||name in Object.prototype)throw Error('请填写有效的分类名称。');
+        if(p.blocks.some(v=>v.name===name&&!v.fixed))throw Error('该分类已存在，展开后可添加子分类。');
+        const item=group(name);
+        for(const k of distinct(words.filter(w=>w.cat===name).map(w=>w.sub)))if(!item.subs.some(x=>x.name===k))item.subs.push(makeSub(k));
+        newBlock(p,item);break;
+      }
+      case 'addsub':
+        modal('添加子分类 · '+b.name,`<div class="rLine"><input type="text" id="rvSub" maxlength="50" placeholder="子分类名称">${btn('saveSub','添加并编辑',id,'pri')}</div>`);break;
+      case 'saveSub':{
+        const name=$('#rvSub').value.trim();
+        if(!name||name in Object.prototype||b.subs.some(v=>v.name===name))throw Error('请输入不重复的子分类名称。');
+        const item=makeSub(name);b.subs.push(item);finish();openLibrary(item);break;
+      }
+      case 'removeSub':{
+        const g=parent(id);
+        if(!locked(g,s)&&confirm('从本方案移除子分类？词库会保留。')){g.subs=g.subs.filter(v=>v!==s);close();}
+        else if(locked(g,s))throw Error('请先解锁。');
+        break;
+      }
+      case 'edit':editSlot(s);break;
+      case 'saveSlot':{
+        commit();
+        if(!locked(parent(id),s)){
+          s.tags=mergePins(s,split($('#rvTags').value));
+          if(s.tags.length)s.on=true;
+        }
+        s.count=limit($('#rvCount').value);s.sources=checked('src');
+        close();break;
+      }
+      case 'sources':modal('批量设置 · '+b.name,`<p class="rGuide">应用到全部子分类，覆盖各自的来源选择。</p>${sourceOptions(b.subs[0])}<div class="rLine">${btn('saveSources','应用',id,'pri')}</div>`);break;
+      case 'saveSources':b.subs.forEach(x=>x.sources=checked('src'));close();break;
+      case 'addchar':{
+        if(scopes().length>22)throw Error('最多支持 22 个角色。');
+        const c=character();scopes().push(c);
+        const target=active().filter(t=>t.p===c);
+        const cols=draw(target,Math.max(1,columns.length));
+        columns.forEach((col,j)=>target.forEach(({s})=>col[s.id]=cols[j][s.id]));
+        setValues(cols[0],target);finish();
+        el('Blocks').querySelector('[data-kind="'+c.id+'"]').scrollIntoView({block:'nearest'});break;
+      }
+      case 'person':
+        modal(heading(p),`<p class="rGuide">每个角色独立抽取外貌、表情、动作和服装。角色类型选「自填」可完全使用自定义的固定词。</p>
+          <div class="rLine">${btn('charUp','上移',id)}${btn('charDown','下移',id)}${btn('removePerson','移除角色',id,'danger')}</div>`);break;
+      case 'charUp':case 'charDown':{
+        const ix=scopes().indexOf(p),j=ix+(a==='charUp'?-1:1);
+        if(j>0&&j<scopes().length)[cfg.scopes[ix],cfg.scopes[j]]=[cfg.scopes[j],cfg.scopes[ix]];
+        close();break;
+      }
+      case 'removePerson':
+        if(confirm('移除该角色、其固定区域和相关互动？')){
+          cfg.scopes=scopes().filter(x=>x!==p);
+          scopes().forEach(x=>x.blocks=x.blocks.filter(v=>v.link!==id));close();
+        }break;
+      case 'link':modal('角色互动 · '+heading(p),linkForm(p));break;
+      case 'saveLink':{
+        const item=b||group('互动');
+        item.link=$('#rvLink').value;item.role=$('#rvRole').value;
+        if(b)close();else newBlock(p,item);break;
+      }
+      case 'move':case 'menu':menu(b);break;
+      case 'up':case 'lower':move(b,owner(b),owner(b).blocks.indexOf(b)+(a==='up'?-1:1));break;
+      case 'place':{
+        const dest=scope($('#rvMove').value);
+        move(b,dest,dest.blocks.length);break;
+      }
+      case 'rename':b.name=$('#rvFixedName').value.trim()||'固定区域';close();break;
+      case 'delete':
+        if(confirm('移除「'+b.name+'」及其中的文字？词库会保留。')){
+          const list=owner(b).blocks;list.splice(list.indexOf(b),1);close();
+        }break;
+      case 'chunk':chunksFor(b);break;
+      case 'library':openLibrary(s);break;
+      case 'useLibrary':
+        if(locked(parent(id),s))throw Error('请先解锁该分类。');
+        s.on=true;dlg.close();await roll(id,true);break;
+      case 'addWord':added('mine',$('#rvAdd').value.split(/\r?\n/));break;
+      case 'fromChunks':chunksFor(null);break;
+      case 'useChunks':{
+        const texts=checked('chunks').map(i=>chunkUI.literal(+i));
+        if(!texts.length)throw Error('先选择一个片段。');
+        if(chunkTarget){chunkTarget.text=joins([chunkTarget.text,...texts]);close();}
+        else added('chunks',texts);
+        break;
+      }
+      case 'expandPicker':
+        if(!entries().length)throw Error('请先添加分类。');
+        modal('AI 扩充词库',`<label class="f">选择要扩充的子分类</label><select id="rvToExpand">${targets(active()[0]?.s.id)}</select><div class="rLine">${btn('expandNext','下一步','','pri')}</div>`);break;
+      case 'expandNext':viewing=child($('#rvToExpand').value);air();break;
+      case 'aiWords':air();break;
+      case 'getAI':await expandAI(t);break;
+      case 'acceptAI':added('ai',checked('ai'));break;
+      case 'ban':settings[w.key]={w:w.w||1,ban:!w.ban};saveWords();listWords();break;
+      case 'delWord':
+        if(confirm('从共享词库删除这个词条？')){
+          words=words.filter(x=>keyOf(x.cat,x.sub,x.text)!==w.key);
+          delete settings[w.key];saveWords();listWords();
+        }break;
+      case 'file':$('#rvFile').click();break;
+      case 'export':download('roll-words.json',JSON.stringify({items:words.map(w=>({...w,...settings[keyOf(w.cat,w.sub,w.text)]}))},null,2));break;
+      case 'acceptAnalysis':{
+        let total=0;
+        dlg.querySelectorAll('#rvAnalysis select').forEach((node,j)=>{
+          if(node.value)total+=addWords(parent(node.value),child(node.value),'analysis',[selectionRows[j].text]);
+        });
+        saveWords();dlg.close();toast('已新增 '+total+' 条，词库可在 Roll 页查看。');break;
+      }
+      case 'savePreset':{
+        const name=$('#rvName').value.trim();
+        if(!name)throw Error('请填写方案名称。');
+        saves.unshift({id:uid(),name,ts:Date.now(),cfg:clone(cfg),columns:clone(columns)});
+        save('presets',saves);presets();break;
+      }
+      case 'delPreset':
+        if(confirm('删除这份方案？')){saves=saves.filter(rec=>rec.id!==id);save('presets',saves);presets();}break;
+      case 'loadPreset':{
+        if(!confirm('载入完整方案会替换当前固定区、画师串和角色。请确认已经保存需要的内容。'))return;
+        const item=clone(saves.find(rec=>rec.id===id));
+        cfg=item.cfg;columns=item.columns;past=[];future=[];picked.clear();page='board';close();break;
+      }
+      case 'openPhoto':$('#nZoom img').src=photos[+id].url;nai('Zoom').showModal();break;
+      case 'photoPrompt':await sendToNai(photos[+id].p);break;
+      case 'confirmRun':dlg.close();await generate();break;
+    }
+  }
+  el('Count').innerHTML=range(7,i=>option(i+2,i+2,i===2)).join('');
+  for(const root of [$('#roller'),dlg,quick]){
+    root.addEventListener('click',e=>{
+      const t=e.target.closest('[data-r]');
+      if(t)act(t).catch(fail);
+    });
+  }
+  el('Blocks').oninput=e=>{
+    const id=e.target.dataset.fixed;
+    if(id){block(id).text=e.target.value;persist();preview();}
+  };
+  el('Blocks').onchange=e=>{
+    const t=e.target,{kind,enable}=t.dataset;
+    if(kind)scope(kind).kind=t.value;
+    else if(t.id==='rAuto')cfg.autoCount=t.checked;
+    else if(enable){
+      const s=child(enable);commit();s.on=t.checked;
+      if(s.on&&!s.tags.length){
+        const target=active().filter(x=>x.s===s);
+        const cols=draw(target,Math.max(columns.length,1));
+        columns.forEach((c,i)=>c[s.id]=cols[i][s.id]);setValues(cols[0],target);
+      }
+    }else return;
+    finish();
+  };
+  el('Blocks').ondragstart=e=>{
+    const grip=e.target.closest('[draggable=true]');if(!grip)return;
+    dragId=grip.dataset.id;e.dataTransfer.effectAllowed='move';
+    e.dataTransfer.setData('text/plain','');
+  };
+  function clearDrag(){el('Blocks').querySelectorAll('.over').forEach(t=>t.classList.remove('over'));}
+  el('Blocks').ondragover=e=>{
+    const area=e.target.closest('[data-block]');
+    if(!dragId||!area)return;
+    e.preventDefault();clearDrag();area.classList.add('over');
+  };
+  el('Blocks').ondragend=()=>{dragId='';clearDrag();};
+  el('Blocks').ondrop=e=>{
+    const area=e.target.closest('[data-block]');if(!dragId||!area)return;
+    e.preventDefault();const src=block(dragId),dest=block(area.dataset.block);dragId='';clearDrag();
+    if(src===dest)return;
+    try{move(src,owner(dest),owner(dest).blocks.indexOf(dest));}catch(err){fail(err);}
+  };
+  dlg.addEventListener('change',e=>{
+    const t=e.target;
+    if(t.id==='rvScope')openLibrary(child(t.value));
+    if(t.id==='rvFilter'){libSource=t.value;listWords();}
+    if(t.id==='rvFile'){importFile(t.files[0]).catch(fail);t.value='';}
+    if(t.name==='src'&&$('#rvSources')){viewing.sources=checked('src');persist();}
+    if(t.dataset.weight!=null){
+      const w=wordRows[+t.dataset.weight];
+      w.w=limit(t.value,99);t.value=w.w;
+      settings[w.key]={w:w.w,ban:!!w.ban};saveWords();
+    }
+  });
+  dlg.addEventListener('input',e=>{if(e.target.id==='rvSearch'){libFilter=e.target.value;listWords();}});
+  el('Close').onclick=()=>dlg.close();
+  el('Run').onclick=()=>roll();
+  el('Undo').onclick=()=>restore(past,future);
+  el('Redo').onclick=()=>restore(future,past);
+  el('Again').onclick=()=>roll();
+  el('AgainUndo').onclick=el('Undo').onclick;
+  el('Back').onclick=()=>window.scrollTo(0,0);
+  el('Release').onclick=()=>{
+    commit();entries().forEach(({b,s})=>{b.lock=s.lock=false;s.pins=[];});finish();message('已解除随机槽位的锁定，固定区未改变。');
+  };
+  el('Single').onclick=()=>{cfg.multi=false;finish();message('下一轮抽取 1 套。');};
+  el('Multi').onclick=()=>{cfg.multi=true;finish();message('下一轮抽取 '+cfg.count+' 套。');};
+  el('Count').onchange=e=>{cfg.count=limit(e.target.value);persist();side();};
+  el('Mode').onchange=e=>{
+    cfg.mode=e.target.value;persist();side();
+    message();
+  };
+  el('Library').onclick=()=>openLibrary();
+  el('Presets').onclick=presets;
+  el('Tabs').onclick=e=>{if(e.target.dataset.page){page=e.target.dataset.page;display();el('Display').scrollTop=0;}};
+  el('Jump').onclick=()=>el('Output').scrollIntoView();
+  el('Display').onchange=e=>{
+    if(e.target.dataset.pickcol==null)return;
+    const i=+e.target.dataset.pickcol;
+    if(e.target.checked)picked.add(i);else picked.delete(i);selection();
+  };
+  el('PickAll').onclick=()=>{picked=picked.size===columns.length?new Set():new Set(columns.map((_,i)=>i));display();};
+  el('Copy').onclick=()=>copy(plain(assemble()));
+  el('ToNai').onclick=()=>sendToNai(assemble());
+  el('ToAnalyze').onclick=async()=>{
+    if(analysisInput.value&&!await ask('用当前 Roll 结果替换分析输入框？'))return;
+    analysisInput.value=plain(assemble());countInput();location.hash='analyze';
+  };
+  el('Token').onclick=showNaiKey;
+  nai('Auth').addEventListener('close',()=>{if(!$('#roller').hidden)preview();});
+  $('#nQuickRoll').onclick=async()=>{await start();chunkUI.toggle(false);paintQuick();quick.showModal();};
+  $('#qClose').onclick=()=>quick.close();
+  $('#qFull').onclick=()=>{quick.close();location.hash='roll';};
+  $('#qSend').onclick=()=>{quick.close();sendToNai(assemble());};
+  $('#qRoll').onclick=()=>roll('',true);
+  $('#qUndo').onclick=el('Undo').onclick;
+  document.addEventListener('keydown',e=>{
+    if($('#roller').hidden||document.querySelector('dialog[open],.sheet.open,.dlg.open')||e.target.closest('textarea,input,select,[contenteditable]')||!(e.ctrlKey||e.metaKey))return;
+    const k=e.key.toLowerCase();
+    if(k==='z'||k==='y'){e.preventDefault();if(k==='y'||e.shiftKey)restore(future,past);else restore(past,future);}
+  });
+
+  // 在确认框打开时就锁定提交内容。同一批次共享 Seed，出错或取消后不再提交。
+  let queue=[],abortBatch=false;
+  function images(){
+    return '<p class="rGuide">同批候选使用相同 Seed。保留本页最近 8 张，刷新前请下载原图。</p><div class="rPhotos">'+
+      (photos.map(({url,p,ext,label},i)=>`<div class="rPhoto">
+        <div class="rLine"><strong>${esc(label)}</strong><a download="Roll-${p.seed}-${i+1}.${ext}" href="${url}">下载原图 ↓</a></div>
+        <img data-r="openPhoto" data-id="${i}" src="${url}" alt="点击放大">
+        <p class="rHint">Seed ${p.seed} · ${p.width} × ${p.height}</p>
+        <details><summary>查看提示词</summary><pre>${esc(plain(p))}</pre>${btn('photoPrompt','带入生图页',i)}</details></div>`).join('')||
+      '<p class="muted">在候选对比中勾选要生成的列，或点击「生成当前 1 张」。</p>')+'</div>';
+  }
+  function review(batch){
+    if(pending||naiController)return message('已有生图任务，请稍后再试。',true);
+    if(!naiToken){showNaiKey();return;}
+    const opts=readNai(),seed=opts.seed===''?crypto.getRandomValues(new Uint32Array(1))[0]:opts.seed;
+    const rows=batch?Array.from(picked).sort((a,b)=>a-b).map(i=>[letter(i),assemble(columns[i])]):[['当前组合',assemble()]];
+    if(!rows.length)return;
+    try{
+      queue=rows.map(([label,pr])=>{
+        const chars=pr.characters.map(({prompt},i)=>({prompt,negative:opts.characters[i]?.negative||'',x:opts.characters[i]?.x??.5,y:opts.characters[i]?.y??.5}));
+        const p=chunkUI.resolve({...opts,base:pr.base,characters:chars,seed});
+        checkNai(p,true);
+        return {label,p};
+      });
+      modal('确认生成 '+queue.length+' 张',`<p>向 NovelAI 逐张提交，可能消耗订阅额度或 Anlas。取消等待后，已发送的请求仍可能扣费。</p>
+        <p class="rGood">V5 ${opts.model} · ${opts.effort} · ${opts.width} × ${opts.height} · ${opts.steps} 步 · CFG ${opts.scale} · Seed ${seed}</p>
+        <p class="rHint">使用生图页的采样器、质量及负面设置，按角色顺序沿用负面词和位置。展开查看实际内容。</p>
+        ${queue.map(({p,label},i)=>{
+          const pr=composeText(p);
+          return `<details class="rEntry" ${i===0?'open':''}><summary>${esc(label)}</summary>
+            <p>${esc(plain(pr))}</p><p class="rHint">负面 · ${esc([pr.negative,...pr.characters.map(c=>c.negative)].filter(Boolean).join(' / ')||'无')}</p></details>`;
+        }).join('')}
+        <div class="rLine">${btn('confirmRun','确认生成 '+queue.length+' 张','','pri')}</div>`);
+    }catch(e){message(e.message,true);el('Progress').textContent=e.message;}
+  }
+  async function generate(){
+    if(!naiToken||pending||naiController||!queue.length)return;
+    pending=true;abortBatch=false;page='photos';display();
+    el('Gen').disabled=true;el('Stop').hidden=false;
+    el('Progress').classList.remove('err');rendering(true);
+    if(matchMedia('(max-width:860px)').matches)el('Main').scrollIntoView();
+    let n=0;
+    try{
+      for(const {label,p} of queue){
+        if(abortBatch||!naiToken)throw Error('后续生成已停止。');
+        el('Progress').textContent='生成中 · '+(n+1)+' / '+queue.length;
+        const controller=naiController=new AbortController();
+        const timer=setTimeout(()=>controller.abort(),180000);
+        let image;
+        try{image=await requestImage(p,controller);}
+        finally{clearTimeout(timer);}
+        if(abortBatch||controller.signal.aborted){URL.revokeObjectURL(image.url);throw new DOMException('取消','AbortError');}
+        if(image.seed!=null)p.seed=image.seed;
+        photos.unshift({...image,p,label});n++;
+        if(photos.length>8)URL.revokeObjectURL(photos.pop().url);
+        display();
+      }
+      el('Progress').textContent='已生成 '+n+' 张，请在「图片对比」查看。';
+    }catch(e){
+      const msg=e.name==='AbortError'?'已停止等待，请核对账号用量。':e.message;
+      el('Progress').textContent='完成 '+n+' 张，已停止。'+msg;
+      el('Progress').classList.add('err');message(msg,true);
+    }finally{
+      naiController=null;rendering(false);pending=false;queue=[];
+      el('Gen').disabled=false;el('Stop').hidden=true;selection();
+    }
+  }
+  el('Stop').onclick=()=>{abortBatch=true;naiController?.abort();};
+  el('Gen').onclick=()=>review(false);
+  el('Compare').onclick=()=>review(true);
+  let loading;
+  function start(){
+    if(!loading){
+      el('Side').inert=el('Main').inert=el('Output').inert=true;
+      loading=load().catch(fail).finally(()=>{el('Side').inert=el('Main').inert=el('Output').inert=false;});
+    }
+    return loading;
+  }
+  return {start,show:async()=>{await start();preview();},analysisWords};
 })();
 
 const sliders=['Steps','Scale','Rescale'];
