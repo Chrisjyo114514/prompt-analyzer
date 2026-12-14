@@ -1,0 +1,34 @@
+{
+  "items": [
+    {
+      "cat": "场景",
+      "sub": "地点",
+      "text": "riverside path, stone steps",
+      "w": 1
+    },
+    {
+      "cat": "场景",
+      "sub": "地点",
+      "text": "covered market, fruit stands",
+      "w": 1
+    },
+    {
+      "cat": "镜头",
+      "sub": "视角",
+      "text": "low angle view",
+      "w": 1
+    },
+    {
+      "cat": "动作",
+      "sub": "手部",
+      "text": "holding a paper map",
+      "w": 2
+    },
+    {
+      "cat": "表情",
+      "sub": "情绪",
+      "text": "curious expression, raised eyebrows",
+      "w": 1
+    }
+  ]
+}

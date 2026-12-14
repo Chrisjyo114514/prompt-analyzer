@@ -958,10 +958,33 @@ body.roll #roller{background:var(--stage);font-size:14px}
 #rCounts{flex-wrap:nowrap;gap:1px;background:var(--bg);border-radius:5px}
 #rCounts select{width:49px;padding:3px}
 #rRun{margin-top:9px;font-weight:700;letter-spacing:.03em}
+/* 单张等待只显示动态光带，确定的进度按已收到的图片数计算。 */
+#rTask{flex:none;margin:12px 14px 0;padding:10px 12px;border:1px solid var(--line);border-radius:7px;background:var(--panel)}
+#rTaskInfo{display:flex;align-items:center;gap:8px;font-size:13px;flex-wrap:wrap}
+#rTaskName{color:var(--gold);font-weight:600}
+#rTaskStats{margin-left:auto;font-size:12px;font-variant-numeric:tabular-nums;color:var(--mute)}
+#rTaskStop{min-height:26px;padding:0 8px;font-size:12px}
+#rMeter{height:6px;margin-top:9px;border-radius:6px;overflow:hidden;display:flex;background:#313551}
+#rMeterFill{background:var(--gold)}
+#rMeterWait,.rRolling,.rRolled{position:relative;overflow:hidden}
+#rMeterWait{background:#454966}
+#rMeterWait::after,.rRolling::after,.rRolled::after{content:"";position:absolute;inset:0;pointer-events:none}
+#rMeterWait::after,.rRolling::after{background:linear-gradient(90deg,transparent,var(--gold),transparent);animation:rWait 1.5s ease-in-out infinite}
+.rRolling::after,.rRolled::after{top:auto;height:4px;color:#917034}
+.rRolling::after{background:linear-gradient(90deg,transparent,currentColor,transparent)}
+.rRolled::after{background:currentColor;transform-origin:left;animation:rFinish .6s ease-out both}
+#rTask.err #rTaskName{color:var(--warn)}
+@keyframes rWait{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+@keyframes rFinish{0%{transform:scaleX(0)}65%{transform:scaleX(1)}100%{opacity:0}}
+@media(prefers-reduced-motion:reduce){
+  #rMeterWait::after,.rRolling::after,.rRolled::after{animation:none}
+  .rRolled::after{display:none}
+}
 #rMsg,#rParams,#rProgress,#rSelected,#rError{font-size:12px;overflow-wrap:anywhere;color:var(--mute)}
 #rParams{padding:9px 1px}
 :is(#rMsg,#rProgress):not(:empty){margin:6px 0 0;max-height:62px;overflow:auto}
 #rError:not(:empty){padding:8px 15px;color:var(--warn)}
+#rError.rSuccess{color:var(--gold)}
 #rMsg.err,#rProgress.err{color:var(--warn)}
 #rDisplay{padding:14px}
 .rGuide{font-size:13px;color:#b8bbd1;margin:0 0 12px;line-height:1.7}
@@ -1006,6 +1029,13 @@ body.roll #roller{background:var(--stage);font-size:14px}
 .rDialog p{overflow-wrap:anywhere}
 .rDialog textarea{font-size:14px}
 .rDialog .rEntry{background:var(--bg);padding:8px;margin:6px 0}
+#rvGuide,#rvPaste{display:block;min-height:130px;height:30dvh;resize:vertical;font-size:13px;line-height:1.65}
+#rvBrief{font-size:14px}
+#rvReview details{overflow-wrap:anywhere}
+#rvReview summary{color:var(--gold)}
+#rvReview ol{padding-left:24px;margin-bottom:0}
+#rvReview li{padding:3px 0}
+#rvReview .rLine{position:sticky;bottom:-13px;background:var(--panel);padding:8px 0}
 .rEntry .rTag{font-size:13px}
 #rWordList{max-height:30dvh;overflow:auto}
 #rWordList .rLine{flex-wrap:nowrap}
@@ -1044,6 +1074,8 @@ body.roll #roller{background:var(--stage);font-size:14px}
   #rMobile{display:flex;gap:6px;flex-basis:100%}
   #rMobile #rAgain{flex:1}
   #rMain{min-height:55dvh}
+  #rTask{margin:8px 6px 0;padding:8px}
+  #rTaskInfo{gap:5px;font-size:12px}
   .rMatrix{max-height:calc(100dvh - 245px)}
   .rMatrix thead th{position:sticky;top:0;background:var(--stage);z-index:2}
   .rMatrix thead th.rAxis{z-index:3}
@@ -1093,6 +1125,16 @@ body.roll #roller{background:var(--stage);font-size:14px}
       <button class="btn sm" data-page="log">历史</button>
       <button class="btn sm" id="rJump">预览 ↓</button>
       <div id="rMobile"><button class="btn sm" id="rBack">↑ 编辑</button><button class="btn sm" id="rAgainUndo">撤销</button><button class="btn sm pri" id="rAgain">再 Roll</button></div>
+    </div>
+    <div id="rTask" hidden>
+      <div id="rTaskInfo">
+        <span id="rTaskName" role="status"></span>
+        <span id="rTaskStats"></span>
+        <button class="btn sm danger" id="rTaskStop">停止</button>
+      </div>
+      <div id="rMeter" role="progressbar" aria-label="Roll 生图进度" aria-valuemin="0">
+        <span id="rMeterFill"></span><span id="rMeterWait"></span>
+      </div>
     </div>
     <div id="rDisplay" class="rScroll"></div>
     <div id="rBatch" class="rLine">
@@ -1352,9 +1394,9 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 function toast(m){ const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), 1800); }
-function download(name, text){
+function download(name, text, type='application/json'){
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([text], {type:'application/json'}));
+  a.href = URL.createObjectURL(new Blob([text], {type}));
   a.download = name; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
@@ -3131,6 +3173,7 @@ const rollUI = (()=>{
     if(quick.open) $('#qStatus').textContent=t;
   }
   function modal(title,body){
+    el('Error').classList.remove('rSuccess');
     $('#rollTitle').textContent=title;
     el('Content').innerHTML=body;
     el('Content').scrollTop=0;
@@ -3138,6 +3181,7 @@ const rollUI = (()=>{
     if(!dlg.open) dlg.showModal();
   }
   function fail(e){
+    el('Error').classList.remove('rSuccess');
     if(dlg.open) el('Error').textContent=e.message;
     else message(e.message,true);
   }
@@ -3306,7 +3350,7 @@ const rollUI = (()=>{
       seen.add(norm(text));
       words.push({cat:b.name,sub:s.name,src,text});
       const key=keyOf(b.name,s.name,text);
-      if(row?.w||row?.ban)settings[key]={w:limit(row.w,99),ban:!!row.ban};
+      if((row?.w&&Number(row.w)!==1)||row?.ban)settings[key]={w:limit(row.w,99),ban:!!row.ban};
       n++;
     }
     return n;
@@ -3452,6 +3496,16 @@ const rollUI = (()=>{
       return v;
     });
   }
+  function rollFeedback(state){
+    for(const button of [el('Run'),el('Again'),$('#qRoll')]){
+      button.classList.remove('rRolling','rRolled');
+      if(state==='done'){
+        // 本地抽词立即完成，重播完成动效，无需延迟出词。
+        void button.offsetWidth;
+        button.classList.add('rRolled');
+      }else if(state==='waiting')button.classList.add('rRolling');
+    }
+  }
   async function roll(id='',fast=false){
     if(computing)return;
     const targets=active().filter(({b,s})=>(!id||id===b.id||id===s.id)&&!locked(b,s));
@@ -3463,7 +3517,7 @@ const rollUI = (()=>{
     try{
       if(smart){
         if(!api.conf[api.provider]?.model)throw Error('先在上方「分析 API」填写模型和密钥。');
-        computing=true;el('Again').disabled=el('Run').disabled=true;message('正在请求 AI 搭配…');
+        computing=true;el('Again').disabled=el('Run').disabled=true;rollFeedback('waiting');message('正在请求 AI 搭配…');
         cols=await intelligent(targets,n);
         if(JSON.stringify(cfg)!==before)throw Error('期间编辑了方案，已保留你的修改，未应用本次 AI 结果。');
       }else cols=draw(targets,n);
@@ -3471,10 +3525,11 @@ const rollUI = (()=>{
       commit();columns=cols;setValues(cols[0],targets);
       archive(name,cols);picked.clear();page='board';
       finish();
+      rollFeedback('done');
       const missing=targets.filter(({s})=>!s.tags.length).length;
       message(missing?missing+' 个子分类为空，请检查词库来源或互斥项。':name+' · '+n+' 套，当前使用 A。',!!missing);
       if(!fast&&!id&&matchMedia('(max-width:860px)').matches)el('Main').scrollIntoView();
-    }catch(e){fail(e);}
+    }catch(e){rollFeedback('');fail(e);}
     finally{computing=false;el('Again').disabled=el('Run').disabled=false;}
   }
 
@@ -3576,6 +3631,7 @@ const rollUI = (()=>{
     const area=el('Display'),x=area.querySelector('.rMatrix')?.scrollLeft||0,y=area.querySelector('.rMatrix')?.scrollTop||0;
     el('Tabs').querySelectorAll('[data-page]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.page===page)));
     el('Batch').hidden=page!=='board';
+    el('Task').hidden=!pending&&(page!=='photos'||!el('TaskName').textContent);
     area.innerHTML=page==='log'?logView():page==='photos'?images():matrix();
     const table=area.querySelector('.rMatrix');if(table){table.scrollLeft=x;table.scrollTop=y;}
     selection();
@@ -3603,10 +3659,93 @@ const rollUI = (()=>{
       <div class="rLine">${btn('saveSlot','保存',s.id,'pri')}${btn('library','管理词库',s.id)}
       ${b.subs.length>1?btn('removeSub','删除子分类',s.id,'danger'):''}</div>`);
   }
+  const wordExample={items:[
+    {cat:'场景',sub:'地点',text:'riverside path, stone steps',w:1},
+    {cat:'场景',sub:'地点',text:'covered market, fruit stands',w:1},
+    {cat:'镜头',sub:'视角',text:'low angle view',w:1},
+    {cat:'动作',sub:'手部',text:'holding a paper map',w:2},
+    {cat:'表情',sub:'情绪',text:'curious expression, raised eyebrows',w:1}
+  ]};
+  const wordRequest='围绕城市漫步，给场景的地点、镜头的视角、动作的手部、表情的情绪各补充 5 条。';
+  function wordGuide(brief){
+    const pairs=new Map();
+    for(const {b,s} of entries()){
+      if(!pairs.has(b.name))pairs.set(b.name,new Set());
+      pairs.get(b.name).add(s.name);
+    }
+    const cats=[...pairs].map(([cat,subs])=>'- '+cat+' / '+[...subs].join('、')).join('\n');
+    return `# Prompt Roll 词库协作说明
+
+请生成一批可直接导入 Prompt Roll 的新词。优先采用用户在对话中指定的主题、分类和数量。
+
+## 本次需求
+
+${brief.trim()||wordRequest}
+
+## 这个工具怎样使用词条
+
+Roll 把画面拆成镜头、场景、动作、表情等分类。用户可以整组或按子分类重抽，也可以锁定喜欢的分类或单个标签，保留满意的部分继续抽取。画师串、角色固定词等由用户单独填写。词库只提供随机部分。
+
+同名的大分类和子分类共用候选池。每个候选可以含一组相关标签，抽中后工具会按英文逗号拆成可锁定的标签，并过滤重复或冲突的部分。不同子分类会独立组合，尽量让每条都能灵活搭配。
+
+## 可用分类
+
+每行斜线前是 cat，后面列出可选的 sub。每条只填其中一个 sub，名称请原样使用。除非用户明确要求增加分类，否则只选下列已有组合。
+
+${cats}
+
+## 给 AI 的输出要求
+
+1. 只返回一个合法的 JSON 对象，顶层为 items 数组。不要附前言、注释、Markdown 围栏或省略号。如果能提供文件，保存为 UTF-8 编码的 roll-words.json。
+2. 每个数组元素是一条候选。cat 和 sub 为分类名称，text 为英文绘图标签字符串，w 为 1 到 99 的整数，通常填 1。w 越大越容易抽中，它只影响抽取概率。
+3. 每条 text 只描述该子分类的内容，建议 1 到 4 个简短标签。可搭配的标签用英文逗号连接。不同备选要分成多条。不要把多个互斥的动作、地点或视角塞在一起。
+4. 避免重复和只改大小写的变体。不要加入画师、画风固定串、角色身份、质量词、数值强调、宏、随机语法或完整 Prompt。不要索取密钥或访问账号。
+5. 以下只演示数据格式，生成时请替换为符合本次需求的新词。没有具体主题时可沿用上面的示例需求。
+
+## JSON 示例
+
+${JSON.stringify(wordExample,null,2).replace(/^/gm,'    ')}
+
+## 给使用者的导入步骤
+
+1. 在 https://chrisjyo114514.github.io/prompt-analyzer/#roll 打开「词库」。点「给 AI 的说明书」可按当前分类重新生成说明，复制给外部 AI 即可。
+2. 复制 AI 返回的完整 JSON，点「粘贴导入」和「预览导入」。展开检查各分类，确认后入库。拿到文件也可点「导入文件」选择 JSON。每次最多 5 MB、150 组分类。
+3. 同一分类下的重复词会跳过。新增大分类会放在 Base，新增子分类默认关闭。同名的现有分类保持原有位置和启用状态。导入不会替换固定区或自动生图。
+4. 在词库上方选择对应子分类，勾选来源「文件」（含粘贴导入）。解锁要抽取的分类后，点「启用并本地重抽」即可试用。只想抽导入的词时，仅保留「文件」来源。日常使用选「本地随机」即可。
+5. 词库存于当前浏览器。展开「导入格式 / 导出词库」可导出全部个人词条备份。外部 AI 只需提供 JSON，由使用者在网页确认导入。
+`;
+  }
+  function guideDialog(){
+    modal('给 AI 的说明书',`<p class="rGuide">填好需求，复制给其他 AI，再把它返回的 JSON 粘贴回来。说明只包含你的需求、当前分类名称、规则和示例，不读取固定词或密钥。</p>
+      <label class="f" for="rvBrief">想让 AI 补充什么？</label>
+      <textarea id="rvBrief" rows="2" placeholder="${esc(wordRequest)}"></textarea>
+      <div class="rLine">${btn('copyGuide','复制说明书','','pri')}${btn('downloadGuide','下载说明书')}${btn('wordSample','下载 JSON 示例')}</div>
+      <div id="rvCopied" class="rGood" role="status"></div>
+      <label class="f" for="rvGuide">发给 AI 的内容 · 留空需求时使用城市漫步示例</label>
+      <textarea id="rvGuide" readonly spellcheck="false"></textarea>
+      <div class="rLine">${btn('pasteWords','粘贴导入')}${btn('library','返回词库',viewing.id)}</div>`);
+    $('#rvBrief').oninput=()=>{
+      $('#rvCopied').textContent='';
+      $('#rvGuide').value=wordGuide($('#rvBrief').value);
+    };
+    $('#rvBrief').oninput();
+  }
+  async function copyGuide(){
+    const text=$('#rvGuide'),note=$('#rvCopied');
+    try{
+      await navigator.clipboard.writeText(text.value);
+      note.textContent='已复制，发给其他 AI 即可。';
+    }catch{
+      text.select();
+      note.textContent='说明书已选中，请手动复制。';
+    }
+  }
   function openLibrary(s=active()[0]?.s||entries()[0]?.s){
     if(!s){message('先添加一个随机分类。');return;}
     viewing=s;libFilter='';libSource='';
     modal('词库管理',`<select id="rvScope" aria-label="选择子分类">${targets(s.id)}</select>
+      <div class="rLine">${btn('guide','给 AI 的说明书')}${btn('pasteWords','粘贴导入','','pri')}${btn('file','导入文件')}</div>
+      <input type="file" id="rvFile" accept=".json,.txt,.csv" hidden>
       <p class="rHint">同名分类共用词库。勾选决定当前槽位从哪些来源抽取。</p>
       <div id="rvSources">${sourceOptions(s)}</div>
       <div class="rLine"><input type="search" id="rvSearch" placeholder="搜索当前分类"><select id="rvFilter" aria-label="按来源筛选"><option value="">全部来源</option>${Object.entries(srcNames).map(([k,label])=>option(k,label,false)).join('')}</select></div>
@@ -3615,10 +3754,9 @@ const rollUI = (()=>{
       <label class="f" for="rvAdd">每行一个候选，逗号连接一整组词</label>
       <textarea id="rvAdd" rows="3" placeholder="sitting, crossed legs&#10;walking"></textarea>
       <div class="rLine">${btn('addWord','加入词库','','pri')}${btn('fromChunks','从 Chunks 选取')}${btn('aiWords','AI 扩充')}</div>
-      <details><summary>导入 / 导出词库</summary>
-        <p class="rHint">TXT 每行一个候选，CSV 支持 text 或 category,sub,text,weight 表头，JSON 支持字符串数组或本站导出的词库。没有分类的内容存入当前子分类。</p>
-        <input type="file" id="rvFile" accept=".json,.txt,.csv" hidden>
-        <div class="rLine">${btn('file','导入文件')}${btn('export','导出全部个人词条')}</div>
+      <details><summary>导入格式 / 导出词库</summary>
+        <p class="rHint">TXT 每行一个候选，CSV 支持 text 或 category,sub,text,weight 表头，JSON 支持字符串数组或带 items 的词库。未指定分类时导入当前子分类。粘贴和文件导入的来源均为「文件」。</p>
+        <div class="rLine">${btn('wordSample','下载 JSON 示例')}${btn('export','导出全部个人词条')}</div>
       </details>
       <div class="rLine">${btn('edit','编辑当前槽位',s.id)}${btn('useLibrary','启用并本地重抽',s.id)}</div>`);
     listWords();
@@ -3665,34 +3803,100 @@ const rollUI = (()=>{
     if(!head.includes('text'))return rows.map(row=>row.join(', '));
     return rows.slice(1).map(r=>({cat:r[head.indexOf('category')],sub:r[head.indexOf('sub')],text:r[head.indexOf('text')],w:r[head.indexOf('weight')]}));
   }
-  async function importFile(f){
-    if(!f)return;
-    if(f.size>5000000)throw Error('请分批导入，每个文件最多 5 MB。');
-    const text=(await f.text()).replace(/^\uFEFF/,'');
-    const data=/\.json$/i.test(f.name)?JSON.parse(text):/\.csv$/i.test(f.name)?csvRows(text):text.split(/\r?\n/);
+  function parseWords(raw){
+    const text=raw.trim();
+    const fence=text.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+    try{return JSON.parse(fence?fence[1]:text);}
+    catch{throw Error('无法读取 JSON。请粘贴完整的 { "items": [...] }，去掉解释文字，检查双引号、逗号和结尾括号。');}
+  }
+  // 文件和粘贴共用一次只读校验。所有条目通过并确认后才写入词库。
+  function prepareWords(data){
     const rows=Array.isArray(data)?data:data?.items;
-    if(!Array.isArray(rows))throw Error('需要词条数组。');
+    if(!Array.isArray(rows))throw Error('需要 items 数组。可在「给 AI 的说明书」里下载 JSON 示例。');
     const groups=new Map();
-    for(const r of rows){
-      const cat=asText(r?.cat||r?.category).trim().slice(0,50)||parent(viewing.id).name;
-      const sub=asText(r?.sub).trim().slice(0,50)||viewing.name;
-      if(!asText(r?.text??r).trim())continue;
+    let count=0,duplicates=0;
+    for(const [i,row] of rows.entries()){
+      const r=typeof row==='string'?{text:row}:row;
+      const text=asText(r?.text).trim();
+      if(!text&&typeof r?.text==='string')continue;
+      const prefix='第 '+(i+1)+' 条的 ';
+      if(!text||text.length>32000)throw Error(prefix+'text 应为 1–32000 个字符的文本。');
+      const category=r?.cat??r?.category??'',subgroup=r?.sub??'';
+      if(typeof category!=='string'||typeof subgroup!=='string'||!!category.trim()!==!!subgroup.trim()||category.trim().length>50||subgroup.trim().length>50)
+        throw Error(prefix+'cat 和 sub 需同时填写，每个名称最多 50 个字符。');
+      const cat=category.trim()||parent(viewing.id).name,sub=subgroup.trim()||viewing.name;
+      const weight=r?.w??r?.weight??1;
+      const w=weight===''?1:Number(weight);
+      if(!['string','number'].includes(typeof weight)||!Number.isInteger(w)||w<1||w>99)
+        throw Error(prefix+'抽取权重 w 必须是 1–99 的整数。');
       const k=JSON.stringify([cat,sub]);
-      if(!groups.has(k))groups.set(k,{cat,sub,items:[]});
-      groups.get(k).items.push(r);
+      if(!groups.has(k)){
+        if(groups.size>=150)throw Error('一次请导入不超过 150 个子分类。');
+        const existing=entries().find(t=>t.b.name===cat&&t.s.name===sub);
+        const seen=new Set(library({name:cat},{name:sub}).map(v=>norm(v.text)));
+        groups.set(k,{cat,sub,existing,seen,items:[]});
+      }
+      const group=groups.get(k),key=norm(text);
+      if(group.seen.has(key)){duplicates++;continue;}
+      group.seen.add(key);
+      group.items.push({text,w,ban:r.ban===true});
+      count++;
     }
-    if(groups.size>150)throw Error('一次请导入不超过 150 个子分类。');
     if(!groups.size)throw Error('未找到有效词条。');
-    if(!confirm('将 '+groups.size+' 个分类的词条加入词库。新分类会以未启用状态添加到 Base，确认导入？'))return;
-    let total=0;
-    for(const {cat,sub,items} of groups.values()){
-      let b=blocks().find(v=>!v.fixed&&v.name===cat);
+    if(!count)throw Error('全部 '+duplicates+' 条都已存在，未修改词库。');
+    return {groups:[...groups.values()].filter(g=>g.items.length),count,duplicates};
+  }
+  function applyWords({groups,duplicates}){
+    let total=0,first;
+    for(const {cat,sub,items,existing} of groups){
+      let b=existing?.b||blocks().find(v=>!v.fixed&&v.name===cat);
       if(!b){b=group(cat);b.subs=[];scopes()[0].blocks.push(b);}
       let s=b.subs.find(v=>v.name===sub);
       if(!s){s=makeSub(sub,false);b.subs.push(s);}
+      first??=s;
       total+=addWords(b,s,'file',items);
     }
-    saveWords();finish();openLibrary(viewing);el('Error').textContent='已导入 '+total+' 条，重复内容已跳过。';
+    saveWords();finish();openLibrary(first);
+    el('Error').textContent='已导入 '+total+' 条，跳过 '+duplicates+' 条重复。抽取时请启用子分类并勾选「文件」。';
+    el('Error').classList.add('rSuccess');
+  }
+  function importSummary(plan){
+    return `${plan.groups.length} 个子分类 · 新增 ${plan.count} 条 · 跳过重复 ${plan.duplicates} 条`;
+  }
+  async function importFile(f){
+    if(!f)return;
+    if(f.size>5000000)throw Error('请分批导入，每个文件最多 5 MB。');
+    const input=$('#rvFile'),text=(await f.text()).replace(/^\uFEFF/,'');
+    if(!dlg.open||!input.isConnected)return;
+    const data=/\.json$/i.test(f.name)?parseWords(text):/\.csv$/i.test(f.name)?csvRows(text):text.split(/\r?\n/);
+    const plan=prepareWords(data);
+    if(confirm(importSummary(plan)+'\n'+plan.groups.slice(0,8).map(g=>g.cat+' / '+g.sub+' × '+g.items.length).join('\n')+(plan.groups.length>8?'\n…':'')+'\n新增大分类放在 Base，新增子分类默认关闭。确认导入？'))applyWords(plan);
+  }
+  function pasteDialog(){
+    modal('粘贴导入',`<p class="rGuide">粘贴 AI 返回的 JSON。带 cat 和 sub 的词条会自动归类，纯字符串数组会加入「${esc(catLabel(parent(viewing.id),viewing))}」。</p>
+      <textarea id="rvPaste" aria-label="词库 JSON" spellcheck="false" placeholder="${esc(JSON.stringify({items:[wordExample.items[0]]},null,2))}"></textarea>
+      <div class="rLine">${btn('previewWords','预览导入','','pri')}${btn('guide','给 AI 的说明书')}${btn('library','返回词库',viewing.id)}</div>
+      <div id="rvReview"></div>`);
+    $('#rvPaste').oninput=()=>{
+      $('#rvReview').replaceChildren();
+      el('Error').textContent='';
+    };
+    $('#rvPaste').focus();
+  }
+  function previewWords(){
+    const raw=$('#rvPaste').value;
+    if(new Blob([raw]).size>5000000)throw Error('一次最多导入 5 MB，请分批粘贴。');
+    const plan=prepareWords(parseWords(raw)),area=$('#rvReview');
+    el('Error').textContent='';
+    area.innerHTML=`<p class="rGood">${importSummary(plan)}</p>
+      <p class="rHint">展开核对新词。新增大分类放在 Base，新增子分类默认关闭。导入来源为「文件」。</p>
+      ${plan.groups.map(({cat,sub,items,existing},i)=>`<details class="rEntry" ${i===0?'open':''}>
+        <summary>${esc(cat)} / ${esc(sub)} · ${items.length} 条${existing?'':' · 新子分类'}</summary>
+        <ol>${items.slice(0,50).map(w=>`<li>${esc(w.text)} <span class="rHint">× ${w.w}${w.ban?' · 停用':''}</span></li>`).join('')}</ol>
+        ${items.length>50?'<small>仅预览前 50 条</small>':''}</details>`).join('')}
+      <div class="rLine"><button class="btn sm pri" id="rvApplyWords">确认导入 ${plan.count} 条</button></div>`;
+    $('#rvApplyWords').onclick=()=>applyWords(plan);
+    area.scrollIntoView({block:'nearest'});
   }
   async function air(){
     const s=viewing,b=parent(s.id);
@@ -3909,6 +4113,12 @@ const rollUI = (()=>{
           words=words.filter(x=>keyOf(x.cat,x.sub,x.text)!==w.key);
           delete settings[w.key];saveWords();listWords();
         }break;
+      case 'guide':guideDialog();break;
+      case 'copyGuide':await copyGuide();break;
+      case 'downloadGuide':download('ROLL_AI_GUIDE.md',$('#rvGuide').value,'text/markdown;charset=utf-8');break;
+      case 'wordSample':download('roll-words-example.json',JSON.stringify(wordExample,null,2));break;
+      case 'pasteWords':pasteDialog();break;
+      case 'previewWords':previewWords();break;
       case 'file':$('#rvFile').click();break;
       case 'export':download('roll-words.json',JSON.stringify({items:words.map(w=>({...w,...settings[keyOf(w.cat,w.sub,w.text)]}))},null,2));break;
       case 'acceptAnalysis':{
@@ -4074,16 +4284,45 @@ const rollUI = (()=>{
         <div class="rLine">${btn('confirmRun','确认生成 '+queue.length+' 张','','pri')}</div>`);
     }catch(e){message(e.message,true);el('Progress').textContent=e.message;}
   }
+  function imageProgress(total){
+    const start=performance.now(),box=el('Task'),meter=el('Meter');
+    meter.setAttribute('aria-valuemax',total);
+    box.hidden=false;
+    box.classList.remove('err');
+    el('TaskStop').hidden=false;
+    let done=0;
+    function tick(){
+      const sec=Math.floor((performance.now()-start)/1000);
+      el('TaskStats').textContent=`已完成 ${done} / ${total} 张 · ${Math.floor(sec/60)}:${String(sec%60).padStart(2,'0')}`;
+    }
+    const timer=setInterval(tick,1000);
+    return (n,label)=>{
+      done=n;
+      const waiting=label!=null,failed=!waiting&&n<total;
+      if(!waiting)clearInterval(timer);
+      tick();
+      box.classList.toggle('err',failed);
+      el('TaskStop').hidden=!waiting;
+      el('TaskName').textContent=waiting?'正在生成 · '+label:failed?(abortBatch?'已停止':'生成中断'):'生成完成';
+      el('MeterFill').style.width=100*n/total+'%';
+      el('MeterWait').style.width=waiting?100/total+'%':'0';
+      meter.setAttribute('aria-valuenow',n);
+      meter.setAttribute('aria-valuetext',el('TaskName').textContent+'，已完成 '+n+' / '+total+' 张');
+    };
+  }
   async function generate(){
     if(!naiToken||pending||naiController||!queue.length)return;
     pending=true;abortBatch=false;page='photos';display();
     el('Gen').disabled=true;el('Stop').hidden=false;
     el('Progress').classList.remove('err');rendering(true);
+    el('Display').scrollTop=0;
+    const progress=imageProgress(queue.length);
     if(matchMedia('(max-width:860px)').matches)el('Main').scrollIntoView();
     let n=0;
     try{
       for(const {label,p} of queue){
         if(abortBatch||!naiToken)throw Error('后续生成已停止。');
+        progress(n,label);
         el('Progress').textContent='生成中 · '+(n+1)+' / '+queue.length;
         const controller=naiController=new AbortController();
         const timer=setTimeout(()=>controller.abort(),180000);
@@ -4098,15 +4337,17 @@ const rollUI = (()=>{
       }
       el('Progress').textContent='已生成 '+n+' 张，请在「图片对比」查看。';
     }catch(e){
-      const msg=e.name==='AbortError'?'已停止等待，请核对账号用量。':e.message;
+      const msg=e.name==='AbortError'?(abortBatch?'已停止等待，请核对账号用量。':'等待超时，请核对账号用量。'):e.message;
       el('Progress').textContent='完成 '+n+' 张，已停止。'+msg;
       el('Progress').classList.add('err');message(msg,true);
     }finally{
+      progress(n);
       naiController=null;rendering(false);pending=false;queue=[];
+      el('Task').hidden=page!=='photos';
       el('Gen').disabled=false;el('Stop').hidden=true;selection();
     }
   }
-  el('Stop').onclick=()=>{abortBatch=true;naiController?.abort();};
+  el('TaskStop').onclick=el('Stop').onclick=()=>{abortBatch=true;naiController?.abort();};
   el('Gen').onclick=()=>review(false);
   el('Compare').onclick=()=>review(true);
   let loading;
