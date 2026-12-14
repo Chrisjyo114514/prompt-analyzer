@@ -72,7 +72,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr)}
 #modeSeg{display:flex;align-items:center;gap:3px}
 #modeSeg button{flex:auto;min-height:30px;font-size:13px;font-weight:600;padding:4px;border:none;border-radius:4px;background:transparent;color:var(--mute);white-space:nowrap}
 #modeSeg button:hover,#modeSeg button[aria-pressed=true]{color:var(--ink);background:var(--ctrl)}
-#aEdit .cField #inputText{height:clamp(125px,100dvh - 704px,390px);min-height:115px}
+#aEdit .cField #inputText{min-height:clamp(125px,100dvh - 704px,390px)}
 .aToolbar{border-top:1px solid #20233a;padding-top:6px;color:var(--mute);font-size:12px}
 .aToolbar .btn,.secthead .btn{padding:0 7px;min-height:28px;font-size:12px}
 .aToolbar>span{padding-left:4px}
@@ -148,12 +148,12 @@ body.nai .aIntro,body:not(.nai) .nIntro{display:none}
   .aGroup{padding:5px 9px 8px}
   .drop{min-height:42px;padding:7px}
   #catChips .chip{min-height:30px}
-  #aEdit .cField #inputText{height:clamp(120px,100dvh - 645px,190px)}
+  #aEdit .cField #inputText{min-height:clamp(120px,100dvh - 645px,190px)}
 }
 @media(max-width:860px){
   #aScroll,#aFooter,#aStage{padding:10px 12px}
   #aSidebar{border:0}
-  #aEdit .cField #inputText{height:175px}
+  #aEdit .cField #inputText{min-height:175px}
   #aProfile select,#srcSel,.sheet :is(input,select,textarea){font-size:16px}
   #aRecents{display:flex;overflow-x:auto}
   .aRecent{flex:0 0 120px}
@@ -289,7 +289,14 @@ body.nai .aIntro,body:not(.nai) .nIntro{display:none}
 #nSeedBox{display:flex;gap:5px}
 #nSeedBox input{appearance:textfield}
 #nSeedBox input::-webkit-inner-spin-button{appearance:none}
-#nSeedBox .btn{padding:0 9px}
+#nSeedBox .btn{padding:0 7px}
+.nSeedLabel{position:relative}
+#nRandom{position:absolute;right:0;top:50%;transform:translateY(-50%);border:0;background:none;color:var(--mute);padding:4px}
+#nRandom svg{width:14px;height:14px}
+#nRandom:hover,.nSeedAction:enabled:hover{color:var(--gold)}
+.nSeedAction{font-variant-numeric:tabular-nums}
+#nStatusSeed{min-height:22px;font-size:12px;padding:0 6px;gap:4px;vertical-align:middle}
+#nStatusSeed svg{width:14px;height:14px}
 #nTools{margin-bottom:8px}
 #nTools .nLine{gap:12px}
 #nTools .btn{font-weight:500}
@@ -362,11 +369,13 @@ body.nai #studio .card{border-radius:0;border:0}
   display:block;width:100%;font:500 15px/1.68 system-ui,-apple-system,"Microsoft YaHei",sans-serif;
   padding:4px 3px;margin:0;letter-spacing:normal;word-spacing:normal;tab-size:4;
   white-space:pre-wrap;word-break:break-word;overflow-wrap:break-word;border:none;outline:none;
-  background:transparent;scrollbar-width:thin;scrollbar-color:#30334c transparent
+  background:transparent
 }
-:is(#aEdit,#nSidebar) .cField textarea{position:relative;caret-color:var(--gold);border-radius:0;resize:vertical;overflow:auto}
+/* 长提示词撑开编辑框，只滚动外层面板。 */
+.cField textarea,textarea[data-fixed]{field-sizing:content;height:auto;overflow:hidden;resize:none}
+:is(#aEdit,#nSidebar) .cField textarea{position:relative;caret-color:var(--gold);border-radius:0}
 :is(#aEdit,#nSidebar) .cField textarea:focus{box-shadow:inset 0 -1px #444963}
-#nSidebar .cField textarea:is(#nBase,#nNeg){height:clamp(210px,30vh,410px);min-height:125px}
+#nSidebar .cField textarea:is(#nBase,#nNeg){min-height:calc(8.4em + 8px)}
 .cField .cInk{position:absolute;left:0;top:0;pointer-events:none;overflow:hidden;color:transparent;user-select:none}
 .cInk span{border-radius:2px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
 .cInk .up{background:#612113}.cInk .down{background:#044078}.cInk .end{background:#075126}
@@ -392,7 +401,7 @@ body.nai #studio .card{border-radius:0;border:0}
 #nGenerate .nButton{min-height:20px;padding:1px}
 #studio #nStage{background:#101223;position:sticky;top:0;align-self:start;min-height:calc(100dvh - 58px);padding:16px 22px;grid-template-rows:auto 1fr auto auto;gap:10px;z-index:0}
 #nStageHead h2{color:var(--mute);font-size:14px}
-#nDims{background:var(--panel);color:var(--mute)}
+#nDims{background:var(--panel);color:var(--ink);font-size:13px;line-height:24px;border-radius:5px}
 #nStageArea{border-color:transparent;background:transparent;min-height:56vh}
 #nStageArea:has(#nPicture:not([hidden])){background:repeating-conic-gradient(#111325 0 25%,#141729 0 50%) 0/22px 22px}
 #nReview{margin-top:0;border-top:1px solid var(--line);padding-top:6px;color:var(--mute)}
@@ -443,7 +452,6 @@ body.nai #studio .card{border-radius:0;border:0}
   #cPanel{position:relative;left:auto;top:auto;width:100%;margin:6px 0 12px;padding:12px;max-height:60dvh}
   #cListTab{min-height:295px}
   :is(#aEdit,#nSidebar) .cField :is(textarea,.cInk){font-size:16px}
-  #nSidebar .cField textarea:is(#nBase,#nNeg){height:210px}
   #cPanel .cTools input,#cPanel .cDest select{font-size:16px}
   #studio .nSmall{font-size:12px}
 }
@@ -474,7 +482,6 @@ body.nai #studio{background:#141629}
 #nFurry{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;margin:0}
 .nSwitch:focus-within{outline:1px solid var(--gold)}
 #nCompose{margin:14px 0 0;padding:10px 11px 8px}
-#nSidebar .cField textarea:is(#nBase,#nNeg){height:clamp(220px,31vh,430px)}
 #nPromptFoot{gap:4px}
 #nPromptFoot label{background:var(--panel);border-radius:20px;color:var(--mute);display:flex;align-items:center;padding:2px 7px;gap:4px;font-size:12px;font-weight:550}
 #nPromptFoot select{font-size:12px;width:auto;min-height:22px;padding:0;color:var(--ink);border:none;background:transparent}
@@ -496,10 +503,9 @@ body.nai #studio{background:#141629}
 #nChars .nPos{font-size:12px;color:var(--mute)}
 #nChars .nPos input{margin-top:4px}
 #nChars .nLine [data-library]{margin-left:auto}
-#nChars .cField textarea{height:auto}
 #nHistoryContent:has(#nHistoryEmpty:not([hidden]))>p:last-child{display:none}
 #nChars .cField{margin:3px 0}
-#nChars .cField textarea{min-height:42px}
+#nChars .cField textarea{min-height:calc(3.36em + 8px)}
 #nTools{margin:16px 0 2px}
 #nTools h3{font-size:13px;color:var(--mute)}
 #nSettings{padding:7px 12px 10px;margin:8px 12px 0;border-color:#24263e}
@@ -518,7 +524,7 @@ body.nai #studio{background:#141629}
 #nSettingsBody .nSeedRow{grid-template-columns: .9fr 1.1fr}
 #nSettingsBody .nSeedRow>div:last-child{order:-1}
 #nSettingsBody #nSampler{background:var(--ctrl);font-weight:600}
-#nSettingsBody #nSeed{font-size:14px;text-align:center}
+#nSettingsBody #nSeed{font-size:14px;text-align:center;min-width:0;padding-inline:4px}
 #nAdvanced{margin:0}
 #nAdvanced summary{color:var(--mute);font-size:12px;line-height:2}
 #nGenerate{margin:0;padding:10px 12px 7px;border:0}
@@ -687,7 +693,18 @@ body.nai #studio{background:#141629}
           <option value="k_euler_ancestral">Euler Ancestral</option><option value="k_euler">Euler</option><option value="k_dpmpp_2m">DPM++ 2M</option>
           <option value="k_dpmpp_2s_ancestral">DPM++ 2S Ancestral</option><option value="k_dpmpp_2m_sde">DPM++ 2M SDE</option><option value="k_dpmpp_sde">DPM++ SDE</option>
         </select></div>
-        <div><label class="f" for="nSeed">Seed</label><div id="nSeedBox"><input id="nSeed" type="number" min="0" max="4294967295" step="1" placeholder="Enter a seed" inputmode="numeric"><button class="btn nIcon" id="nRandom" title="清空 Seed，每次随机" aria-label="清空 Seed，每次随机"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8 8 0 0 1 14-4l2 3M20 4v5h-5M20 14A8 8 0 0 1 6 18l-2-3m0 5v-5h5"/></svg></button></div></div>
+        <div>
+          <div class="nSeedLabel">
+            <label class="f" for="nSeed">Seed</label>
+            <button class="nIcon" id="nRandom" title="清空 Seed，每次随机" aria-label="清空 Seed，每次随机"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8 8 0 0 1 14-4l2 3M20 4v5h-5M20 14A8 8 0 0 1 6 18l-2-3m0 5v-5h5"/></svg></button>
+          </div>
+          <div id="nSeedBox">
+            <input id="nSeed" type="number" min="0" max="4294967295" step="1" placeholder="Enter a seed" inputmode="numeric">
+            <button class="btn nIcon nSeedAction" id="nUseCurrent" disabled title="生成图片后可以填入它的 Seed" aria-label="将当前图片的 Seed 填入种子栏">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path id="nSprout" d="M12 21v-8M12 13C5 13 3 10 3 5c6 0 9 2 9 8ZM12 16c0-5 3-8 9-8 0 5-3 8-9 8Z"/></svg>
+            </button>
+          </div>
+        </div>
       </div>
       <details id="nAdvanced" open><summary>Advanced Settings</summary>
         <div class="nSlider"><label for="nRescale">Prompt Guidance Rescale</label><div class="nLine"><input type="number" id="nRescale" min="0" max="1" step="any" inputmode="decimal"><input type="range" min="0" max="1" step="0.01" id="nRescaleRange" aria-label="Prompt Guidance Rescale 滑杆"></div></div>
@@ -706,7 +723,7 @@ body.nai #studio{background:#141629}
   </section>
   <section class="card" id="nStage" aria-label="生成结果">
     <div class="nBar" id="nStageHead" hidden>
-      <div class="nLine"><h2>图像预览</h2><span id="nDims"></span></div>
+      <h2>图像预览</h2>
       <div class="nLine" id="nResultTools" hidden><button class="btn sm" id="nRestore">复用设置</button><a class="btn sm" id="nDownload" download>下载原图 ↓</a></div>
     </div>
     <div id="nStageArea">
@@ -736,7 +753,13 @@ body.nai #studio{background:#141629}
       <div id="nWaiting" role="status" hidden>正在等待 NovelAI 返回图像…</div>
     </div>
     <div id="nProduced" hidden>
-      <div class="nBar"><span id="nCaption" class="nSmall"></span><button class="nButton" id="nUseSeed"></button></div>
+      <div class="nBar">
+        <div class="nLine">
+          <span id="nDims"></span>
+          <button class="btn sm nIcon nSeedAction" id="nUseSeed"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#nSprout"/></svg><span></span></button>
+        </div>
+        <span id="nCaption" class="nSmall"></span>
+      </div>
     </div>
     <details id="nReview"><summary>实际提示词 · 下次生成</summary><pre class="mono" id="nReviewText"></pre></details>
   </section>
@@ -909,7 +932,7 @@ body.roll #roller{background:var(--stage);font-size:14px}
 .rBlockTop .rGrow,.rSub .rGrow{font-size:13px;font-weight:600;border:none;background:none;padding:4px 2px;color:inherit}
 .rFixed .rGrow{color:var(--gold)}
 .rBlockTop .rGrow:hover,.rSub .rGrow:hover{color:var(--gold)}
-.rBlock textarea{display:block;min-height:44px;font-size:14px;line-height:1.55;border:0;padding:4px 5px;background:transparent;caret-color:var(--gold)}
+.rBlock textarea{display:block;min-height:calc(3.1em + 8px);font-size:14px;line-height:1.55;border:0;padding:4px 5px;background:transparent;caret-color:var(--gold)}
 .rIcon{display:inline-grid;place-items:center;min-width:26px;min-height:27px;padding:4px;border:none;background:none;color:var(--mute);border-radius:4px;flex:none}
 .rIcon:hover:not(:disabled),.rIcon.on{background:var(--ctrl);color:var(--gold)}
 .rIcon:disabled{opacity:.38;cursor:default}
@@ -1429,10 +1452,18 @@ function promptMarkup(value,knownMacro){
   }
   return html+esc(text.slice(pos));
 }
+// 不支持 field-sizing 的浏览器也要处理粘贴、程序填入和面板变宽后的缩行。
+const nativePromptSize=CSS.supports('field-sizing','content');
+function fitPrompt(t){
+  if(nativePromptSize || !t.clientWidth)return;
+  t.style.height='0px';
+  t.style.height=t.scrollHeight+'px';
+}
 function paintPrompt(t,knownMacro){
   const ink=t.previousElementSibling;
   if(!ink?.classList.contains('cInk') || !t.clientWidth || t.hidden) return false;
   const changed=ink.dataset.source!==t.value;
+  if(changed || ink.style.width!==t.clientWidth+'px')fitPrompt(t);
   if(changed){
     ink.innerHTML=promptMarkup(t.value,knownMacro)+'\n';
     ink.dataset.source=t.value;
@@ -2495,7 +2526,7 @@ async function readGenerated(response){
   catch{ URL.revokeObjectURL(url); throw Error('未能解码返回的图像，请先核对账号用量。'); }
   return {url,ext:type.split('/')[1],seed,width:img.naturalWidth,height:img.naturalHeight};
 }
-function displayNai(item){
+function displayNai(item,generated=false){
   chosenImage=item;
   nai('StageHead').hidden=false;
   nai('HistoryEmpty').hidden=true;
@@ -2506,7 +2537,21 @@ function displayNai(item){
   nai('Download').download='NovelAI-V5-'+p.seed+'.'+ext;
   nai('Dims').textContent = width+' × '+height;
   nai('Caption').textContent = 'V5 '+(p.model==='curated'?'Curated':'Full')+' · '+(isMedium(p)?'Medium':'High')+' · '+p.steps+' 步 · CFG '+p.scale;
-  nai('UseSeed').textContent = '复用 Seed '+p.seed;
+  const seedButton=nai('UseSeed');
+  seedButton.querySelector('span').textContent=p.seed;
+  nai('UseCurrent').disabled=false;
+  for(const button of [seedButton,nai('UseCurrent')]){
+    button.title='将 Seed '+p.seed+' 填入种子栏';
+    button.setAttribute('aria-label',button.title);
+  }
+  if(generated || nai('StatusSeed')){
+    naiMessage('Status',generated?'生成完成 · ':'当前图片 · ');
+    const shortcut=seedButton.cloneNode(true);
+    shortcut.id='nStatusSeed';
+    shortcut.querySelector('span').textContent='Seed '+p.seed;
+    shortcut.onclick=useCurrentSeed;
+    nai('Status').append(shortcut);
+  }
   nai('Empty').hidden=true;
   for(const id of ['Produced','Picture','ResultTools']) nai(id).hidden=false;
   nai('Strip').replaceChildren(...naiImages.map(rec=>{
@@ -2518,7 +2563,16 @@ function displayNai(item){
     return btn;
   }));
 }
-nai('UseSeed').onclick=()=>{ nai('Seed').value=chosenImage.p.seed; toast('已固定 Seed'); };
+function useCurrentSeed(){
+  if(!chosenImage) return;
+  const seed=chosenImage.p.seed;
+  nai('Seed').value=seed;
+  updateNai();
+  if(nai('SettingsBody').hidden) nai('SettingsToggle').click();
+  nai('Seed').scrollIntoView({block:matchMedia('(max-width:860px)').matches?'center':'nearest'});
+  toast('已填入 Seed '+seed);
+}
+nai('UseSeed').onclick=nai('UseCurrent').onclick=useCurrentSeed;
 nai('Restore').onclick=()=>chooseImport(clone(chosenImage.p),'生成记录');
 nai('Picture').onclick=()=>{
   $('#nZoom img').src=chosenImage.url;
@@ -2561,10 +2615,9 @@ nai('Run').onclick=async ()=>{
     const item={...result,p};
     naiImages.unshift(item);
     if(naiImages.length>8) URL.revokeObjectURL(naiImages.pop().url);
-    displayNai(item);
+    displayNai(item,true);
     chunkUI.resetRandom();
     updateNai();
-    naiMessage('Status','生成完成 · Seed '+p.seed);
     if(!$('#studio').hidden && matchMedia('(max-width:860px)').matches) nai('Stage').scrollIntoView({block:'start'});
   }catch(e){
     const msg=controller.signal.aborted ? '已停止等待。服务器可能仍会生成并扣费，请先确认用量。' :
@@ -3452,6 +3505,10 @@ const rollUI = (()=>{
         '<div class="rLine">'+btn('addsub','＋ 子分类',b.id,'ghost')+btn('sources','设置整类来源',b.id,'ghost')+'</div>':
         '<div class="rPills">'+(chips||`<button class="rTag" data-r="expand" data-id="${b.id}">${live.length?'展开编辑或重抽':'＋ 启用子分类'}</button>`)+'</div>'}</div>`;
   }
+  const fixedResize=nativePromptSize?null:new ResizeObserver(()=>{
+    el('Blocks').querySelectorAll('[data-fixed]').forEach(fitPrompt);
+  });
+  fixedResize?.observe(el('Blocks'));
   function side(){
     el('Blocks').innerHTML=scopes().map((p,i)=>`<section>
       <div class="rWho"><strong>${heading(p)}</strong>
@@ -3462,6 +3519,7 @@ const rollUI = (()=>{
       <div class="rScopeEnd">${btn('fixed','＋ 固定区',p.id)}${btn('group','＋ 分类',p.id)}
       ${i&&scopes().length>2?btn('link','＋ 互动',p.id):''}</div>
     </section>`).join('')+btn('addchar','＋ 添加角色','','rWide');
+    if(!nativePromptSize)el('Blocks').querySelectorAll('[data-fixed]').forEach(fitPrompt);
     el('Mode').value=cfg.mode;
     el('Again').textContent=cfg.mode==='smart'?'AI 再搭配':'再 Roll';
     el('AgainUndo').disabled=!past.length;
@@ -3887,7 +3945,7 @@ const rollUI = (()=>{
   }
   el('Blocks').oninput=e=>{
     const id=e.target.dataset.fixed;
-    if(id){block(id).text=e.target.value;persist();preview();}
+    if(id){fitPrompt(e.target);block(id).text=e.target.value;persist();preview();}
   };
   el('Blocks').onchange=e=>{
     const t=e.target,{kind,enable}=t.dataset;
