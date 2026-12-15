@@ -1,0 +1,832 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>提示词分析器</title>
+<link rel="stylesheet" href="./shared.css">
+<style>
+#aSidebar{display:flex;flex-direction:column;background:var(--panel);border-right:1px solid var(--line);min-height:0}
+#aScroll{padding:12px 13px 16px}
+#aScroll,#aStage,#aHistory,#inputText{scrollbar-width:thin;scrollbar-color:#363a58 transparent}
+#aProfile,.secthead,.runrow,.drop,.aToolbar,.rhead,.pblock .ph{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#aProfile select,#srcSel{min-height:36px;padding:5px 8px;background:var(--ctrl);font-weight:600;font-size:14px}
+#aProfile .btn{min-height:36px;flex:none}
+#aEdit{margin-top:14px;padding:10px 11px 8px;background:var(--bg);border:1px solid #242740;border-radius:5px}
+#aEdit:focus-within{border-color:#474c70}
+#modeSeg{display:flex;align-items:center;gap:3px}
+#modeSeg button{flex:auto;min-height:30px;font-size:13px;font-weight:600;padding:4px;border:none;border-radius:4px;background:transparent;color:var(--mute);white-space:nowrap}
+#modeSeg button:hover,#modeSeg button[aria-pressed=true]{color:var(--ink);background:var(--ctrl)}
+#aEdit .cField #inputText{min-height:clamp(125px,100dvh - 704px,390px)}
+.aToolbar{border-top:1px solid #20233a;padding-top:6px;color:var(--mute);font-size:12px}
+.aToolbar .btn,.secthead .btn{padding:0 7px;min-height:28px;font-size:12px}
+.aToolbar>span{padding-left:4px}
+.drop{margin:12px 0 0;border:1px dashed #424661;border-radius:6px;padding:10px;min-height:58px;justify-content:center;gap:10px;font-size:13px;cursor:pointer;color:var(--mute)}
+.drop.over,.drop:hover{border-color:var(--gold);color:var(--gold);background:var(--ctrl)}
+.drop svg{height:21px;width:21px}
+.drop img{width:50px;height:50px;display:block;object-fit:cover;border-radius:4px}
+#dropThumb:empty,.drop:has(img) svg{display:none}
+.aGroup{margin-top:14px;border:1px solid var(--line);border-radius:6px;padding:8px 10px 11px}
+.secthead{margin-bottom:6px}
+.secthead h2{font-size:14px;margin:0;font-weight:600}
+.secthead small{font-size:12px;color:var(--mute);font-weight:500;margin-left:6px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:33px;padding:4px 11px;border:1px solid #343852;border-radius:5px;background:transparent;color:var(--mute);font-size:13px;overflow-wrap:anywhere}
+.chip[aria-pressed=true]{background:#2c304b;border-color:#424966;color:var(--gold);font-weight:600}
+button.chip:hover{border-color:var(--gold);color:var(--gold)}
+#catChips{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+#catChips .chip{padding:4px}
+.presets .chip{min-height:30px;padding:3px 9px;font-size:12px}
+.presets .chip[aria-pressed=false]{background:var(--ctrl);color:#d2d5e7;border-color:transparent}
+.presets .chip:hover{border-color:var(--gold)}
+#aFooter{padding:10px 13px;border-top:1px solid var(--line);background:var(--panel)}
+.runrow .btn{font-size:14px;font-weight:600}
+#runBtn{flex:1}
+#status{color:var(--mute);font-size:12px;overflow-wrap:anywhere;max-height:58px;overflow:auto}
+#status:not(:empty){margin-top:6px}
+#status.err{color:var(--warn)}
+#aStage{background:var(--stage);padding:12px 16px;display:flex;flex-direction:column;min-height:0;overflow:auto}
+#aEmpty{margin:auto 0;width:100%;text-align:center;padding-bottom:14px}
+#aStage #nWelcome p{margin-bottom:0}
+#aBack{margin:18px auto 0}
+#result{width:min(100%,1000px);margin:0 auto;padding:clamp(4px,1.4vw,25px) 0 20px;overflow-wrap:anywhere;container-type:inline-size}
+.rhead{flex-wrap:wrap;padding-bottom:4px}
+.rhead h2{font-size:18px;margin:0;color:var(--gold)}
+.rhead time{font-size:12px;color:var(--mute)}
+.rhead .aTools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.cat,.pblock,.notes{margin-top:12px;padding:14px 16px;background:var(--panel);border:1px solid var(--line);border-radius:7px}
+.cat h3,.pblock .ph{margin:0 0 7px;font-size:14px;font-weight:600;color:var(--gold)}
+.item{display:grid;grid-template-columns:1.1fr .85fr 1.6fr;gap:12px;padding:9px 0;font-size:14px;border-top:1px solid var(--line)}
+.item:last-child{padding-bottom:0}
+.item .en,.pblock pre{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-size:14px;color:#e2e5ff}
+.item .note{color:var(--mute)}
+@container(max-width:580px){
+  .item{grid-template-columns:1.2fr 1fr;gap:4px 12px}
+  .item .note{grid-column:1/-1;font-size:13px}
+  .item .note:empty{display:none}
+  .cat,.pblock,.notes{padding:10px}
+}
+.pblock pre{margin:0;padding:12px;background:var(--code);border-radius:5px;white-space:pre-wrap;line-height:1.65}
+.confirm{margin-top:14px;padding:12px 14px;border-left:3px solid var(--gold);background:var(--blue-soft);border-radius:0 6px 6px 0;font-size:14px}
+.notes{font-size:14px;white-space:pre-wrap}
+#result details{margin-top:12px;font-size:13px;color:var(--mute)}
+#result summary{cursor:pointer}
+#result details pre{white-space:pre-wrap;font-size:13px}
+#aRecents{display:grid;gap:7px;margin-top:9px}
+#openHistory{width:100%;padding:0 4px}
+.aRecent{background:var(--bg);border:1px solid transparent;border-radius:5px;padding:7px;text-align:left;display:flex;flex-direction:column;gap:5px;font-size:12px;width:100%}
+.aRecent[aria-current],.aRecent:hover{border-color:var(--gold)}
+.aRecent span{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.aRecent img{width:100%;max-height:110px;object-fit:cover;border-radius:3px}
+.aRecent small{color:var(--mute);font-size:11px}
+@media(min-width:861px){
+  #aSidebar{padding-top:var(--top)}
+  #aScroll{flex:1;overflow:auto;min-height:0}
+  #aHistorySmall{display:none}
+  #aStage #nGallery{width:min(94%,75dvh,max(275px,94dvh - 198px),825px)}
+}
+@media(min-width:861px) and (max-height:835px){
+  #aScroll{padding-top:8px;padding-bottom:8px}
+  #aEdit,.aGroup,.drop{margin-top:8px}
+  .aGroup{padding:5px 9px 8px}
+  .drop{min-height:42px;padding:7px}
+  #catChips .chip{min-height:30px}
+  #aEdit .cField #inputText{min-height:clamp(120px,100dvh - 645px,190px)}
+}
+@media(max-width:860px){
+  #aScroll,#aFooter,#aStage{padding:10px 12px}
+  #aSidebar{border:0}
+  #aEdit .cField #inputText{min-height:175px}
+  #aProfile select,#srcSel{font-size:16px}
+  #aRecents{display:flex;overflow-x:auto}
+  .aRecent{flex:0 0 120px}
+  #aStage{overflow:visible}
+}
+@media(max-width:370px){
+  #aScroll{padding:8px}
+  #aEdit{padding:7px}
+  #modeSeg button{font-size:12px;padding:3px 1px}
+  #aProfile{gap:4px}
+  #aProfile .btn{padding:0 7px}
+  #catChips .chip{padding-inline:1px;font-size:12px}
+}
+</style>
+</head>
+<body>
+<header>
+  <strong>提示词分析器</strong>
+  <a class="peer" href="./index.html#roll" target="_blank" id="peerPage" title="在独立标签页打开工作台">工作台<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 12 12 4M4 4h8v8"/></svg></a>
+  <button class="btn" id="openApi">分析 API</button>
+</header>
+<main id="analyzer">
+<section id="aSidebar" aria-label="提示词分析">
+  <div id="aScroll">
+    <div id="aProfile">
+      <select id="profileSel" aria-label="分析规则"></select>
+      <button class="btn sm" id="openRules">规则库</button>
+      <button class="btn sm" id="aHistorySmall">历史</button>
+    </div>
+    <div id="convertRow" hidden>
+      <label class="f" for="srcSel">原提示词使用的模型</label>
+      <select id="srcSel"></select>
+    </div>
+    <div id="aEdit">
+      <div id="modeSeg" role="group" aria-label="分析模式"></div>
+      <div class="cField">
+        <div class="cInk" aria-hidden="true"></div>
+        <textarea id="inputText" rows="8" aria-label="提示词或补充说明" placeholder="粘贴提示词，或为参考图补充分析要求…" spellcheck="false"></textarea>
+      </div>
+      <div class="aToolbar">
+        <span id="aCount">0 字符</span>
+        <div><button class="btn sm ghost" id="aSamples">示例</button><button class="btn sm ghost" id="aClear">清空输入</button></div>
+      </div>
+    </div>
+    <div class="drop" id="drop" tabindex="0" role="button" aria-label="上传参考图" title="需要支持图像的分析模型">
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M20 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h8M3 17l5-5 4 4 3-3 5 5M19 2v7m-3.5-3.5h7"/><circle cx="10" cy="8" r="1.2"/></svg>
+      <span id="dropThumb"></span>
+      <span id="dropText"></span>
+      <button class="btn sm ghost" id="clearImg" hidden>移除</button>
+    </div>
+    <input type="file" id="fileIn" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+    <section class="aGroup">
+      <div class="secthead"><h2>分析分类<small id="catCount"></small></h2>
+        <span><button class="btn sm ghost" id="allCats">全选</button><button class="btn sm ghost" id="noCats">清空</button></span></div>
+      <div class="chips" id="catChips"></div>
+    </section>
+    <section class="aGroup">
+      <div class="secthead"><h2>预设组合</h2><button class="btn sm ghost" id="savePreset">＋ 存为预设</button></div>
+      <div class="chips presets" id="presetChips"></div>
+    </section>
+  </div>
+  <div id="aFooter">
+    <div class="runrow">
+      <button class="btn pri" id="runBtn">开始分析</button>
+      <button class="btn" id="sendInput" title="把输入框中的文字带到 NAI，不会立即生成">送到生图 →</button>
+    </div>
+    <div id="status" role="status"></div>
+  </div>
+</section>
+<section id="aStage" aria-label="示例与分析结果">
+  <div id="aEmpty">
+        <div id="examples">
+        <div id="nWelcome">
+          <svg viewBox="0 0 500 112" preserveAspectRatio="xMidYMid meet" fill="currentColor" aria-hidden="true"><defs><path id="spark" d="M0 -16 Q1 -2 13 0 Q1 2 0 16 Q-1 2 -13 0 Q-1 -2 0 -16"/></defs>
+            <g fill="#1c2039"><use href="#spark" transform="translate(31 56)"/><use href="#spark" transform="translate(83 18) scale(.85)"/><use href="#spark" transform="translate(78 86) scale(1.6)"/><use href="#spark" transform="translate(464 40)"/><use href="#spark" transform="translate(435 79) scale(1.55)"/></g>
+            <use href="#spark" transform="translate(97 45) scale(.58) rotate(12)"/><use href="#spark" transform="translate(127 28) rotate(-17)"/><use href="#spark" transform="translate(366 27) scale(.5)"/><use href="#spark" transform="translate(396 37) rotate(14)"/>
+          </svg>
+          <div class="aIntro">
+            <h2>Prompt Analyzer</h2>
+            <p>选择示例或粘贴自己的提示词</p>
+            <p>选好分类后开始分析，结果可直接送到生图页</p>
+          </div>
+        </div>
+        <div id="nGallery" aria-label="示例提示词"></div>
+        </div>
+    <button id="aBack" class="btn sm" hidden>返回分析结果</button>
+  </div>
+  <div id="result" aria-live="polite" hidden></div>
+</section>
+<aside id="aHistory" aria-label="分析历史">
+  <button id="aHistoryTab" aria-expanded="true" aria-controls="aHistoryContent">History ▸</button>
+  <div id="aHistoryContent">
+    <button class="btn sm" id="openHistory">全部历史</button>
+    <div id="aRecents"></div>
+    <p id="aHistoryEmpty">分析记录<br>会显示在这里</p>
+  </div>
+</aside>
+</main>
+<div class="ov" id="ov"></div>
+<!-- 规则库 -->
+<aside class="sheet" id="rulesSheet" aria-label="规则库">
+  <div class="sh"><h2>规则库</h2><button class="btn sm" data-close>关闭</button></div>
+  <div class="sb">
+    <div class="row"><select id="ruleEditSel" aria-label="选择要编辑的规则"></select>
+      <button class="btn sm" id="ruleNew">新建</button><button class="btn sm" id="ruleDup">复制</button><button class="btn sm danger" id="ruleDel">删除</button></div>
+    <label class="f" for="rName">名称</label><input type="text" id="rName">
+    <label class="f" for="rText">规则文本（会作为系统提示词发给模型）</label>
+    <textarea id="rText" rows="16" class="mono"></textarea>
+    <label class="f" for="rCats">分类列表（每行一个，按输出顺序）</label>
+    <textarea id="rCats" rows="6"></textarea>
+    <div class="row">
+      <div><label class="f" for="rFormat">Prompt 格式</label>
+        <select id="rFormat"><option value="tags">Danbooru 标签</option><option value="natural">自然语言句子</option><option value="mixed">标签 + 自然语言</option></select></div>
+      <div><label class="f" for="rWeight">权重语法</label>
+        <select id="rWeight"><option value="nai">NAI 1.2::xxx::</option><option value="sd">SD (xxx:1.2)</option><option value="none">不支持权重</option></select></div>
+    </div>
+    <label class="check"><input type="checkbox" id="rSplit"> 拆分 Base Prompt / Character Prompt</label>
+    <label class="check"><input type="checkbox" id="rNeg"> 输出负面提示词</label>
+    <label class="f">预设组合</label>
+    <div class="chips presets" id="rPresetList"></div>
+    <div class="row" style="margin-top:16px">
+      <button class="btn pri" id="ruleSave">保存</button>
+      <button class="btn" id="ruleReset">恢复这套的默认内容</button>
+    </div>
+    <hr style="border:0;border-top:1px solid var(--line);margin:22px 0">
+    <div class="row">
+      <button class="btn sm" id="ruleExport">导出全部规则</button>
+      <button class="btn sm" id="ruleImport">导入规则文件</button>
+      <button class="btn sm" id="ruleImportTxt">把 .txt/.md 导入为规则文本</button>
+    </div>
+    <input type="file" id="ruleFile" accept=".json,application/json" hidden>
+    <input type="file" id="ruleTxtFile" accept=".txt,.md,text/plain,text/markdown" hidden>
+    <p class="hint">导出会下载一个 .json 文件，换设备时导入即可。内置的三套规则都可以随时恢复默认。</p>
+  </div>
+</aside>
+
+<!-- API -->
+<aside class="sheet" id="apiSheet" aria-label="API 设置">
+  <div class="sh"><h2>分析 API 设置</h2><button class="btn sm" data-close>关闭</button></div>
+  <div class="sb">
+    <label class="f" for="apiProv">服务商</label>
+    <select id="apiProv">
+      <option value="anthropic">Anthropic（Claude）</option>
+      <option value="openai">OpenAI</option>
+      <option value="deepseek">DeepSeek</option>
+      <option value="custom">其他 OpenAI 兼容接口 / 中转</option>
+    </select>
+    <label class="f" for="apiBase">Base URL</label><input type="text" id="apiBase" autocomplete="off" spellcheck="false">
+    <p class="hint" id="apiBaseHint"></p>
+    <label class="f" for="apiKey">API Key</label><input type="password" id="apiKey" autocomplete="off" spellcheck="false">
+    <label class="f" for="apiModel">模型名</label><input type="text" id="apiModel" autocomplete="off" spellcheck="false">
+    <label class="f" for="apiTemp">温度（0–1，留空用默认）</label><input type="text" id="apiTemp" inputmode="decimal">
+    <div class="row" style="margin-top:16px"><button class="btn pri" id="apiSave">保存</button><button class="btn" id="apiTest">测试连接</button></div>
+    <p id="apiMsg" class="hint"></p>
+    <p class="hint">这是分析用的 API。测试或保存会将 Key 存入浏览器本地，请只使用可信的接口。请求会将 Key 发送到上面填写的地址。</p>
+  </div>
+</aside>
+
+<!-- 历史 -->
+<style>
+.hbar{display:flex;gap:8px;flex-wrap:wrap}
+.hbar > input{flex:1 1 180px}.hbar > select{flex:0 1 150px}
+.hgroup{margin:18px 0 6px;font-size:12px;color:var(--mute);font-weight:600}
+.hitem{display:flex;gap:10px;padding:10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);margin-bottom:8px;align-items:flex-start}
+.hthumb{width:64px;height:64px;flex:none;border-radius:8px;background:var(--blue-soft);color:var(--blue);display:flex;align-items:center;justify-content:center;font-size:11px;overflow:hidden;text-align:center;padding:4px;cursor:pointer}
+.hthumb img{width:100%;height:100%;object-fit:cover}
+.hmeta{flex:1}
+.hmeta .t{font-size:14px;font-weight:600;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.hmeta .s{font-size:12px;color:var(--mute);margin-top:2px}
+.hact{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+</style>
+<aside class="sheet" id="histSheet" aria-label="历史记录">
+  <div class="sh"><h2>历史记录</h2><button class="btn sm" data-close>关闭</button></div>
+  <div class="sb">
+    <div class="hbar">
+      <input type="search" id="hSearch" placeholder="搜索提示词或结果">
+      <select id="hProfile" aria-label="按规则筛选"></select>
+      <select id="hSort" aria-label="排序"><option value="desc">最新在前</option><option value="asc">最早在前</option></select>
+    </div>
+    <div id="hList"></div>
+    <hr style="border:0;border-top:1px solid var(--line);margin:22px 0">
+    <div class="row"><button class="btn sm" id="hExport">导出历史</button><button class="btn sm" id="hImport">导入历史</button><button class="btn sm danger" id="hClear">清空全部</button></div>
+    <input type="file" id="hFile" accept=".json,application/json" hidden>
+    <input type="file" id="hThumbFile" accept="image/*" hidden>
+    <p class="hint">历史保存在这台设备的浏览器里。缩略图会压缩到长边 300px。换设备或清缓存前请先导出。</p>
+  </div>
+</aside>
+
+<!-- 通用对话框 -->
+<div class="dlg" id="dlg"><div class="box">
+  <p id="dlgMsg"></p>
+  <input type="text" id="dlgInput" hidden>
+  <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn" id="dlgNo">取消</button><button class="btn pri" id="dlgYes">确定</button></div>
+</div></div>
+<div id="toast"></div>
+<script src="./shared.js"></script>
+<script>
+{
+/* ============ 默认规则 ============ */
+const NAI_RULES = `# NAI V5 提示词分析规则
+
+## 基本原则
+- 精确控制使用英文 Danbooru 标签；中文只用于解释。默认以标签为主、尽量少用自然语言；只有复杂动作才用自然语言补充（多角色接触/互动、手部分配、空间位置）。
+- 重视关系准确，不追求数量；不堆砌同义词，不大量使用高权重控制词。
+- 默认不加权重。只有用户确认重点后，才对完整的关系短语加权（角色 + 动作 + 物体/位置），语法为 1.2::prompt::。不要把人物、身体部位、物体拆成各自的高权重标签。
+- 动作、姿势描述保持性别中立：不用 1girl / 1boy / woman / man / his / her，改用 the character / their；性别由 Character Prompt 设定。
+- Character Prompt 中的性别写 boy / girl（不带数字）；1boy、2girls 这类计数标签只放在 Base Prompt。不要把 boy “修正”为 1boy。
+- 不主动添加画师标签或画风标签；不提及、不推荐已弃用的画师串。
+- 不把用户指定的关键词替换成近义词。
+- 给出完整 Prompt 时，保留已经确定的角色、背景、画风和主体结构。
+
+## 分类（固定顺序，没有内容的类别省略）
+角色 → 外貌 → 表情 → 动作 → 镜头 → 服装 → 材质 → 道具 → 场景 → 光线 → 特效 → 问题/冲突
+
+## Base Prompt / Character Prompt 分工
+- Base Prompt：镜头、构图、场景、光线、氛围（以及计数标签）。
+- Character Prompt：身份、外貌、服装、配饰、人物材质、表情、动作。
+
+## 细节规则
+- 多角色：用明确的身份锚点（发色、服装、性别、左右位置、动作、视线）防止属性和动作串到别的角色上；交互用 Source / Target / Mutual，Source 是动作发出者，Target 是承受者，写清涉及的身体部位或物体。
+- 双手动作：每只手分别描述。
+- 镜头：区分身体朝向、头部方向、视线、镜头角度和透视。
+- 服装：写清颜色、材质、长度、剪裁、内外层次、金属配件、左右不对称。
+- 道具接触：写出明确的物理接触、施力和可见结果（例如按压软物造成的凹陷）。
+- 玻璃接触：说明脸、手掌和玻璃的接触关系，是否在同一块玻璃平面上。
+- 对话框：使用 speech bubble, text, english text；用自然语言把台词绑定到指定角色；文字放在 Base Prompt 最后的 Text: 区块，多个区块用空行分隔，Text 内容之后不再追加任何提示词。
+- 修复优先级：角色与物体的关系正确 > 场景与构图正确 > 关键视觉细节稳定 > 材质与风格增强。不靠无限加词来修问题；减少重复，保留核心关系，找出真正引起冲突的控制词。
+- 参考图分析不只是翻译标签：要覆盖角色身份、性格、动作、手部分配、构图、前景/背景、光线、色彩和清理逻辑。
+
+## 输出要求
+- 每个条目给出：英文原词、中文对照、功能说明（说明它实际起什么作用，而不只是翻译）。
+- 可复制的 Prompt 不加权重。
+- 最后给出“重点确认”：询问用户最想强调哪些部位或效果，之后再只对这些关键短语加权。
+- 只翻译：原文不变，只做分类、中英对照和简短说明，不给优化版。
+- 只提取：只输出指定分类，不新增权重，不改写词语。
+- 修改：只改指定部分，其他问题只指出、不改动。`;
+
+const KREA_RULES = `# Krea 规则（示例草稿——请换成你自己的 Krea 规则）
+
+- 用完整、通顺的英文自然语言句子描述画面，不用标签堆叠。
+- 描述顺序：主体 → 外观与服装 → 动作 → 环境 → 光线 → 镜头与构图 → 风格与质感。
+- 写清空间关系和材质质感，避免空泛的质量词（masterpiece、best quality 等）。
+- 不使用权重语法，不输出负面提示词。
+- 每个条目同样给出英文原文、中文对照和功能说明。`;
+
+const MOSS_RULES = `# MOSS 规则（待填写）
+
+在这里写 MOSS 的提示词规则：
+- 偏标签还是偏句子？
+- 推荐的描述顺序？
+- 是否支持权重、用什么语法？
+- 是否需要负面提示词？
+
+在填写之前，模型会按通用方式分析：每个条目给出英文原文、中文对照和功能说明。`;
+
+const NAI_CATS = ['角色','外貌','表情','动作','镜头','服装','材质','道具','场景','光线','特效','问题/冲突'];
+const GEN_CATS = ['主体','外观','服装','动作','环境','光线','镜头','风格'];
+const without = (arr, ...x) => arr.filter(c => !x.includes(c));
+
+const DEFAULTS = {
+  nai: {id:'nai', builtin:'nai', name:'NAI 生成规则（默认）', rules:NAI_RULES, categories:NAI_CATS, format:'tags', weight:'nai', split:true, negative:false,
+    presets:[{name:'全部',cats:NAI_CATS},{name:'只要服装',cats:['服装','材质']},{name:'动作 + 环境',cats:['动作','镜头','场景','光线']},{name:'去掉人物外观',cats:without(NAI_CATS,'外貌')},{name:'只要镜头构图',cats:['镜头']},{name:'只要场景（无人物）',cats:['场景','光线','特效']}]},
+  krea: {id:'krea', builtin:'krea', name:'Krea', rules:KREA_RULES, categories:GEN_CATS, format:'natural', weight:'none', split:false, negative:false,
+    presets:[{name:'全部',cats:GEN_CATS},{name:'只要服装',cats:['服装']},{name:'动作 + 环境',cats:['动作','环境','光线']},{name:'去掉人物外观',cats:without(GEN_CATS,'外观')}]},
+  moss: {id:'moss', builtin:'moss', name:'MOSS', rules:MOSS_RULES, categories:GEN_CATS, format:'mixed', weight:'none', split:false, negative:true,
+    presets:[{name:'全部',cats:GEN_CATS},{name:'只要服装',cats:['服装']},{name:'动作 + 环境',cats:['动作','环境','光线']},{name:'去掉人物外观',cats:without(GEN_CATS,'外观')}]}
+};
+const MODES = [
+  {id:'analyze', name:'分析', desc:'按规则分类分析，给出可复制的 Prompt。'},
+  {id:'extract', name:'只提取', desc:'只提取所选分类的词，不改写、不新增权重。'},
+  {id:'translate', name:'只翻译', desc:'原文不变，只做分类、中英对照和简短说明，不给优化版。'},
+  {id:'optimize', name:'优化', desc:'按规则整理和优化，保留已确定的角色、背景和画风。'},
+  {id:'convert', name:'转换格式', desc:'把为另一个模型写的提示词转换成当前规则的格式。'}
+];
+
+let profiles = LS.get('pa.profiles', null) || [clone(DEFAULTS.nai), clone(DEFAULTS.krea), clone(DEFAULTS.moss)];
+let state = LS.get('pa.state', {profileId:'nai', mode:'analyze', cats:{}, srcId:'krea'});
+const saveProfiles = () => LS.set('pa.profiles', profiles);
+const saveState = () => LS.set('pa.state', state);
+const curProfile = () => profiles.find(p => p.id === state.profileId) || profiles[0];
+const getProfile = id => profiles.find(p => p.id === id);
+
+let dbP = null;
+function db(){
+  if(dbP) return dbP;
+  dbP = new Promise((res, rej) => {
+    try{
+      const r = indexedDB.open('prompt-analyzer', 1);
+      r.onupgradeneeded = () => { const s = r.result.createObjectStore('history', {keyPath:'id'}); s.createIndex('ts','ts'); };
+      r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+    }catch(e){ rej(e); }
+  });
+  return dbP;
+}
+async function hAll(){ try{ const d = await db(); return await new Promise((res, rej) => { const q = d.transaction('history').objectStore('history').getAll(); q.onsuccess = () => res(q.result || []); q.onerror = () => rej(q.error); }); }catch(e){ return []; } }
+async function hPut(rec){ try{ const d = await db(); await new Promise((res, rej) => { const t = d.transaction('history','readwrite'); t.objectStore('history').put(rec); t.oncomplete = res; t.onerror = () => rej(t.error); }); }catch(e){ toast('历史保存失败'); } }
+async function hDel(id){ try{ const d = await db(); await new Promise((res) => { const t = d.transaction('history','readwrite'); t.objectStore('history').delete(id); t.oncomplete = res; t.onerror = res; }); }catch(e){} }
+async function hClearAll(){ try{ const d = await db(); await new Promise((res) => { const t = d.transaction('history','readwrite'); t.objectStore('history').clear(); t.oncomplete = res; t.onerror = res; }); }catch(e){} }
+
+function readFile(file, asText){
+  return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; asText ? r.readAsText(file) : r.readAsDataURL(file); });
+}
+function shrink(dataUrl, max, q){
+  return new Promise(res => {
+    const im = new Image();
+    im.onload = () => {
+      const k = Math.min(1, max / Math.max(im.width, im.height));
+      const c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+      c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+      res(c.toDataURL('image/jpeg', q));
+    };
+    im.onerror = () => res(null); im.src = dataUrl;
+  });
+}
+
+/* ============ 主界面渲染 ============ */
+function renderProfileSel(){
+  const opts = profiles.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
+  $('#profileSel').innerHTML = opts; $('#profileSel').value = curProfile().id;
+  $('#srcSel').innerHTML = opts; $('#srcSel').value = getProfile(state.srcId) ? state.srcId : profiles[0].id;
+  $('#hProfile').innerHTML = '<option value="">全部规则</option>' + opts;
+}
+function selectedCats(){
+  const p = curProfile();
+  const saved = state.cats[p.id];
+  return saved ? p.categories.filter(c => saved.includes(c)) : p.categories.slice();
+}
+function setCats(list){ state.cats[curProfile().id] = list; saveState(); renderCats(); }
+function renderCats(){
+  const p = curProfile(), sel = selectedCats();
+  $('#catCount').textContent = sel.length + ' / ' + p.categories.length;
+  $('#catChips').innerHTML = p.categories.map(c => `<button class="chip" data-cat="${esc(c)}" aria-pressed="${sel.includes(c)}">${esc(c)}</button>`).join('');
+  const same = (a, b) => a.length === b.length && a.every(x => b.includes(x));
+  $('#presetChips').innerHTML = (p.presets || []).map((pr, i) => `<button class="chip" data-preset="${i}" aria-pressed="${same(pr.cats.filter(c => p.categories.includes(c)), sel)}">${esc(pr.name)}</button>`).join('') || '<span class="muted" style="font-size:13px">还没有预设</span>';
+}
+function renderModes(){
+  $('#modeSeg').innerHTML = MODES.map(m => `<button data-mode="${m.id}" aria-pressed="${state.mode === m.id}" title="${esc(m.desc)}">${m.name}</button>`).join('');
+  $('#convertRow').hidden = state.mode !== 'convert';
+  $('#runBtn').textContent = busy ? '分析中…' : {analyze:'开始分析', extract:'开始提取', translate:'开始翻译', optimize:'开始优化', convert:'开始转换'}[state.mode];
+}
+$('#modeSeg').onclick = e => { const b = e.target.closest('[data-mode]'); if(!b) return; state.mode = b.dataset.mode; saveState(); renderModes(); };
+$('#catChips').onclick = e => {
+  const b = e.target.closest('[data-cat]'); if(!b) return;
+  const c = b.dataset.cat, sel = selectedCats();
+  setCats(sel.includes(c) ? sel.filter(x => x !== c) : [...sel, c]);
+};
+$('#presetChips').onclick = e => { const b = e.target.closest('[data-preset]'); if(!b) return; const pr = curProfile().presets[+b.dataset.preset]; setCats(pr.cats.filter(c => curProfile().categories.includes(c))); };
+$('#allCats').onclick = () => setCats(curProfile().categories.slice());
+$('#noCats').onclick = () => setCats([]);
+$('#savePreset').onclick = async () => {
+  const sel = selectedCats(); if(!sel.length){ toast('先选择分类'); return; }
+  const name = await ask('给这个组合起个名字：' + sel.join('、'), true); if(!name) return;
+  const p = curProfile(); p.presets = p.presets || []; p.presets.push({name, cats:sel}); saveProfiles(); renderCats(); toast('已保存预设');
+};
+$('#profileSel').onchange = e => { state.profileId = e.target.value; saveState(); renderCats(); };
+$('#srcSel').onchange = e => { state.srcId = e.target.value; saveState(); };
+
+const analysisInput=$('#inputText');
+new ResizeObserver(()=>paintPrompt(analysisInput)).observe(analysisInput);
+analysisInput.addEventListener('scroll',()=>paintPrompt(analysisInput));
+function countInput(){
+  paintPrompt(analysisInput);
+  $('#aCount').textContent = Array.from($('#inputText').value).length.toLocaleString() + ' 字符';
+}
+function focusInput(){
+  $('#aScroll').scrollTop = 0;
+  if(matchMedia('(max-width:860px)').matches) window.scrollTo(0,0);
+  $('#inputText').focus({preventScroll:true});
+}
+$('#inputText').oninput = countInput;
+$('#aClear').onclick = async () => {
+  if($('#inputText').value && !await ask('清空输入框中的提示词？参考图会保留。')) return;
+  $('#inputText').value = '';
+  countInput();
+  focusInput();
+};
+/* 图片 */
+let image = null; // {dataUrl, mime}
+function renderImg(){
+  $('#dropThumb').innerHTML = image ? `<img src="${image.dataUrl}" alt="参考图">` : '';
+  $('#dropText').textContent = image ? '已添加参考图' : '点击、拖入或粘贴参考图（可选）';
+  $('#clearImg').hidden = !image;
+}
+async function takeImage(file){
+  if(!file || !file.type.startsWith('image/')) return;
+  const raw = await readFile(file);
+  const big = await shrink(raw, 1568, .9);
+  image = {dataUrl: big || raw, mime: big ? 'image/jpeg' : file.type};
+  renderImg();
+}
+$('#drop').onclick = e => { if(e.target.id === 'clearImg') return; $('#fileIn').click(); };
+$('#drop').onkeydown = e => { if(e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')){ e.preventDefault(); $('#fileIn').click(); } };
+$('#fileIn').onchange = e => { takeImage(e.target.files[0]); e.target.value = ''; };
+$('#clearImg').onclick = e => { e.stopPropagation(); image = null; renderImg(); };
+['dragover','dragenter'].forEach(t => $('#drop').addEventListener(t, e => { e.preventDefault(); $('#drop').classList.add('over'); }));
+['dragleave','drop'].forEach(t => $('#drop').addEventListener(t, e => { e.preventDefault(); $('#drop').classList.remove('over'); }));
+$('#drop').addEventListener('drop', e => takeImage(e.dataTransfer.files[0]));
+document.addEventListener('paste', e => {
+  if(document.querySelector('.sheet.open,.dlg.open,dialog[open]')) return;
+  const f = [...(e.clipboardData?.files || [])].find(f => f.type.startsWith('image/'));
+  if(!f) return;
+  takeImage(f);toast('已粘贴图片');
+});
+/* ============ 构建请求 ============ */
+const FORMAT_TXT = {tags:'英文 Danbooru 标签，用逗号分隔；只有复杂动作和关系才用简短的英文自然语言', natural:'完整、通顺的英文自然语言句子', mixed:'英文标签与自然语言结合：标签负责身份、服装、基础镜头，自然语言描述复杂动作和空间关系'};
+const WEIGHT_TXT = {nai:'NAI 语法 1.2::xxx::', sd:'SD 语法 (xxx:1.2)', none:'该模型不支持权重，不要输出任何权重语法'};
+
+function buildSystem(p, cats, mode, src){
+  const parts = [];
+  parts.push(p.rules.trim());
+  parts.push(`\n\n---\n# 本次任务的工具指令（优先于上面的一般说明）
+- 当前模式：${MODES.find(m => m.id === mode).name}。${MODES.find(m => m.id === mode).desc}
+- 只输出这些分类，按此顺序：${cats.join('、')}。没有内容的分类直接省略。不在列表里的分类，即使输入里有也完全不要输出，也不要出现在可复制的 Prompt 里。
+- Prompt 格式：${FORMAT_TXT[p.format]}。
+- 权重：${WEIGHT_TXT[p.weight]}。可复制的 Prompt 默认不加权重。
+- ${p.split ? '可复制 Prompt 拆成 base（Base Prompt）和 characters（每个角色一个 Character Prompt）；分类筛选后某一块没有内容就留空。' : '不拆分 Base / Character，只输出 full。'}
+- ${p.negative ? '如有必要，给出 negative（负面提示词）。' : 'negative 留空字符串。'}
+${mode === 'convert' && src ? `- 输入的提示词原本是为「${src.name}」写的（格式：${FORMAT_TXT[src.format]}）。请理解原意后，按当前规则的格式重写，不丢失画面信息（仅限所选分类）。\n` : ''}${mode === 'translate' ? '- 只翻译模式：items 的 en 必须是原文里的原词，不改写；prompts 里给出按所选分类筛选后的原文。\n' : ''}${mode === 'extract' ? '- 只提取模式：items 和 prompts 只使用原文里已有的词，不新增、不改写、不加权重。\n' : ''}
+# 输出格式
+只输出一个 JSON 对象，不要 Markdown 代码块，不要任何 JSON 以外的文字。结构：
+{
+  "categories": [ { "name": "分类名", "items": [ { "en": "英文原词或短语", "zh": "中文对照", "note": "功能说明：它实际起什么作用" } ] } ],
+  "prompts": { "base": "", "characters": [ { "label": "角色1（可写身份锚点）", "prompt": "" } ], "full": "", "negative": "" },
+  "notes": "需要提醒的问题、冲突或被筛掉的重要信息（简短，可为空）",
+  "confirm": "重点确认：询问用户最想强调哪些部位或效果（可为空）"
+}
+所有说明文字用简体中文。`);
+  return parts.join('');
+}
+function buildUser(text, cats){
+  const t = text.trim();
+  return (t ? `输入内容：\n${t}` : '请分析附带的参考图。') + (image && t ? '\n\n（另附参考图，请结合图片分析。）' : '') + `\n\n本次只要：${cats.join('、')}`;
+}
+
+/* ============ 运行 ============ */
+let busy = false;
+$('#runBtn').onclick = run;
+async function run(){
+  if(busy) return;
+  const p = curProfile(), cats = selectedCats(), text = $('#inputText').value, mode = state.mode, ref = image;
+  const st = $('#status'); st.className = ''; st.textContent = '';
+  if(!cats.length){ st.className = 'err'; st.textContent = '至少选择一个分类。'; return; }
+  if(!text.trim() && !image){ st.className = 'err'; st.textContent = '请输入提示词或添加参考图。'; return; }
+  if(image && api.provider === 'deepseek'){ st.textContent = '提示：DeepSeek 的对话模型可能不支持图片，如果报错请换用 Claude 或 OpenAI。'; }
+  const src = state.mode === 'convert' ? getProfile(state.srcId) : null;
+  busy = true; $('#runBtn').disabled = true; $('#runBtn').textContent = '分析中…';
+  if(!st.textContent) st.textContent = `正在用「${p.name}」处理：${cats.join('、')}`;
+  try{
+    const out = await callApi(buildSystem(p, cats, state.mode, src), buildUser(text, cats), image);
+    const parsed = parseResult(out.text);
+    const rec = {id:uid(), ts:Date.now(), profileId:p.id, profileName:p.name, mode, cats, input:text, srcName:src?.name || '',
+      thumb: ref ? await shrink(ref.dataUrl, 300, .8) : null, result:parsed, raw:out.text, think:out.think || ''};
+    await hPut(rec);
+    showResult(rec);
+    refreshRecents();
+    st.textContent = parsed ? '分析完成' : '模型未按 JSON 格式返回，已显示原始内容。';
+  }catch(e){
+    st.className = 'err';
+    st.textContent = '出错了：' + (e.message === 'Failed to fetch' ? '无法连接（可能是网络问题，或该服务不允许浏览器直接调用，可改用中转地址）' : e.message);
+  }finally{
+    busy = false; $('#runBtn').disabled = false; renderModes();
+  }
+}
+
+let current = null;
+function displayStage(samples){
+  $('#aEmpty').hidden = !samples;
+  $('#result').hidden = samples;
+  $('#aBack').hidden = !current;
+  $('#aStage').scrollTop = 0;
+  if(!$('#analyzer').hidden && matchMedia('(max-width:860px)').matches) $('#aStage').scrollIntoView();
+}
+$('#aSamples').onclick = () => displayStage(true);
+$('#aBack').onclick = () => displayStage(false);
+function showResult(rec){
+  current = rec;
+  const r = rec.result, box = $('#result');
+  const mName = MODES.find(m => m.id === rec.mode)?.name || '';
+  const prompts = r?.prompts;
+  const canSend = prompts?.base || prompts?.full || prompts?.characters?.some(c => c?.prompt);
+  let h = `<div class="rhead"><div><h2>${esc(rec.profileName)} · ${esc(mName)}</h2><time>${esc(new Date(rec.ts).toLocaleString())}</time></div>
+    <div class="aTools"><button class="btn sm" id="aSeeSamples">示例画廊</button>
+    ${r?.categories?.length ? '<button class="btn sm" id="rFromAnalysis">存入 Roll 词库</button>' : ''}
+    ${canSend ? '<button class="btn sm pri" id="sendResult">送到 NAI 生图 →</button>' : ''}</div></div>`;
+  if(!r){
+    h += `<div class="pblock"><div class="ph">原始返回<button class="btn sm" data-copy="raw">复制</button></div><pre>${esc(rec.raw)}</pre></div>`;
+  }else{
+    for(const c of (r.categories || [])){
+      if(!c.items?.length) continue;
+      h += `<div class="cat"><h3>${esc(c.name)}</h3>` + c.items.map(it => `<div class="item"><div class="en">${esc(it.en)}</div><div>${esc(it.zh)}</div><div class="note">${esc(it.note)}</div></div>`).join('') + '</div>';
+    }
+    const pr = r.prompts || {};
+    const blocks = [];
+    if(pr.base) blocks.push(['Base Prompt', pr.base]);
+    (pr.characters || []).forEach((ch, i) => { if(ch?.prompt) blocks.push([ch.label || ('Character ' + (i + 1)), ch.prompt]); });
+    if(pr.full) blocks.push([blocks.length ? '完整 Prompt' : 'Prompt', pr.full]);
+    if(pr.negative) blocks.push(['负面提示词', pr.negative]);
+    current._blocks = blocks;
+    h += blocks.map((b, i) => `<div class="pblock"><div class="ph">${esc(b[0])}<button class="btn sm" data-copy="${i}">复制</button></div><pre class="cInk">${promptMarkup(b[1])}</pre></div>`).join('');
+    if(r.notes) h += `<div class="notes"><b>提醒：</b>${esc(r.notes)}</div>`;
+    if(r.confirm) h += `<div class="confirm">${esc(r.confirm)}</div>`;
+    h += `<details class="raw" style="margin-top:12px"><summary class="muted" style="font-size:13px">查看原始返回</summary><pre>${esc(rec.raw)}</pre></details>`;
+  }
+  if(rec.think) h += `<details class="think"><summary>模型的思考过程</summary><pre>${esc(rec.think)}</pre></details>`;
+  box.innerHTML = h;
+  displayStage(false);
+  markRecent();
+}
+$('#result').onclick = e => {
+  if(e.target.closest('#rFromAnalysis'))return toStudio({kind:'words',categories:current.result.categories});
+  if(e.target.closest('#aSeeSamples')) return displayStage(true);
+  if(e.target.closest('#sendResult'))return toStudio({kind:'nai',prompts:current.result.prompts});
+  const b = e.target.closest('[data-copy]'); if(!b || !current) return;
+  copy(b.dataset.copy === 'raw' ? current.raw : current._blocks[+b.dataset.copy][1]);
+};
+
+/* ============ 规则库 ============ */
+let editId = null;
+function fillRuleEditor(id){
+  const p = getProfile(id) || profiles[0]; editId = p.id;
+  $('#ruleEditSel').innerHTML = profiles.map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join(''); $('#ruleEditSel').value = p.id;
+  $('#rName').value = p.name; $('#rText').value = p.rules; $('#rCats').value = p.categories.join('\n');
+  $('#rFormat').value = p.format; $('#rWeight').value = p.weight; $('#rSplit').checked = !!p.split; $('#rNeg').checked = !!p.negative;
+  $('#rPresetList').innerHTML = (p.presets || []).map((pr, i) => `<span class="chip">${esc(pr.name)}<button class="btn sm ghost x" data-delpreset="${i}" aria-label="删除预设">×</button></span>`).join('') || '<span class="muted" style="font-size:13px">在主界面选好分类后点“存为预设”</span>';
+  $('#ruleReset').hidden = !p.builtin; $('#ruleDel').disabled = profiles.length <= 1;
+}
+$('#openRules').onclick = () => { fillRuleEditor(curProfile().id); openSheet('#rulesSheet'); };
+$('#ruleEditSel').onchange = e => fillRuleEditor(e.target.value);
+$('#rPresetList').onclick = e => { const b = e.target.closest('[data-delpreset]'); if(!b) return; const p = getProfile(editId); p.presets.splice(+b.dataset.delpreset, 1); saveProfiles(); fillRuleEditor(editId); renderCats(); };
+$('#ruleSave').onclick = () => {
+  const p = getProfile(editId);
+  const cats = [...new Set($('#rCats').value.split('\n').map(s => s.trim()).filter(Boolean))];
+  if(!cats.length){ toast('至少要有一个分类'); return; }
+  p.name = $('#rName').value.trim() || '未命名规则'; p.rules = $('#rText').value; p.categories = cats;
+  p.format = $('#rFormat').value; p.weight = $('#rWeight').value; p.split = $('#rSplit').checked; p.negative = $('#rNeg').checked;
+  saveProfiles(); renderProfileSel(); renderCats(); fillRuleEditor(p.id); toast('已保存');
+};
+$('#ruleNew').onclick = async () => {
+  const name = await ask('新规则的名称：', true, '新规则'); if(!name) return;
+  const p = {id:uid(), name, rules:'# ' + name + '\n\n在这里写规则。', categories:GEN_CATS.slice(), format:'mixed', weight:'none', split:false, negative:false, presets:[]};
+  profiles.push(p); saveProfiles(); renderProfileSel(); fillRuleEditor(p.id);
+};
+$('#ruleDup').onclick = () => {
+  const src = getProfile(editId), p = clone(src); p.id = uid(); delete p.builtin; p.name = src.name + ' 副本';
+  profiles.push(p); saveProfiles(); renderProfileSel(); fillRuleEditor(p.id); toast('已复制');
+};
+$('#ruleDel').onclick = async () => {
+  if(profiles.length <= 1) return;
+  const p = getProfile(editId);
+  if(!await ask(`删除规则「${p.name}」？历史记录不会被删除。`)) return;
+  profiles = profiles.filter(x => x.id !== p.id);
+  if(state.profileId === p.id) state.profileId = profiles[0].id;
+  saveProfiles(); saveState(); renderProfileSel(); renderCats(); fillRuleEditor(profiles[0].id);
+};
+$('#ruleReset').onclick = async () => {
+  const p = getProfile(editId); if(!p.builtin) return;
+  if(!await ask(`把「${p.name}」恢复成默认内容？你对这套规则的修改会被覆盖。`)) return;
+  const d = clone(DEFAULTS[p.builtin]); d.id = p.id; Object.assign(p, d);
+  saveProfiles(); renderProfileSel(); renderCats(); fillRuleEditor(p.id); toast('已恢复默认');
+};
+$('#ruleExport').onclick = () => download('prompt-rules.json', JSON.stringify({type:'prompt-analyzer-rules', version:1, profiles}, null, 2));
+$('#ruleImport').onclick = () => $('#ruleFile').click();
+$('#ruleFile').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if(!f) return;
+  try{
+    const d = JSON.parse(await readFile(f, true));
+    const list = (d.profiles || []).filter(p => p && p.id && p.name && typeof p.rules === 'string' && Array.isArray(p.categories));
+    if(!list.length) throw 0;
+    for(const p of list){ const i = profiles.findIndex(x => x.id === p.id); i >= 0 ? profiles[i] = p : profiles.push(p); }
+    saveProfiles(); renderProfileSel(); renderCats(); fillRuleEditor(list[0].id); toast(`已导入 ${list.length} 套规则`);
+  }catch(_){ toast('文件格式不对'); }
+};
+$('#ruleImportTxt').onclick = () => $('#ruleTxtFile').click();
+$('#ruleTxtFile').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if(!f) return;
+  $('#rText').value = await readFile(f, true); toast('已载入到文本框，确认后点“保存”');
+};
+
+function apiHint(){
+  if(busy) return;
+  const c = api.conf[api.provider];
+  $('#status').className = '';
+  $('#status').textContent = c?.model && (c.key || api.provider === 'custom') ? '' : '首次使用请在上方「分析 API」设置密钥和模型。';
+}
+/* ============ 历史 ============ */
+let thumbTarget = null;
+function localThumb(rec){
+  return /^data:image\/(?:jpe?g|png|webp|gif);base64,/i.test(rec.thumb) ? rec.thumb : '';
+}
+function markRecent(){
+  for(const b of $('#aRecents').children){
+    if(b.dataset.id === current?.id) b.setAttribute('aria-current','true');
+    else b.removeAttribute('aria-current');
+  }
+}
+async function refreshRecents(){
+  // 用时间索引读取最近八条，避免每次打开网页读取完整的图文历史。
+  const rows = [];
+  try{
+    const d = await db();
+    await new Promise((resolve,reject) => {
+      const q = d.transaction('history').objectStore('history').index('ts').openCursor(null,'prev');
+      q.onerror = () => reject(q.error);
+      q.onsuccess = () => {
+        const cursor = q.result;
+        if(!cursor) return resolve();
+        rows.push(cursor.value);
+        if(rows.length < 8) cursor.continue();
+        else resolve();
+      };
+    });
+  }catch(e){ /* 完整历史仍可通过历史面板访问 */ }
+  $('#aHistoryEmpty').hidden = rows.length > 0;
+  $('#aRecents').replaceChildren(...rows.map(r => {
+    const b = document.createElement('button');
+    b.className = 'aRecent';
+    b.dataset.id = r.id;
+    const title = String(r.input || '').trim().slice(0,100) || '图片分析';
+    const date = new Date(r.ts);
+    b.title = date.toLocaleString() + ' · ' + title;
+    const thumb = localThumb(r);
+    if(thumb){
+      const img = document.createElement('img');
+      img.src = thumb;
+      img.alt = '';
+      b.append(img);
+    }
+    const caption = document.createElement('span'), meta = document.createElement('small');
+    caption.textContent = title;
+    meta.textContent = (date.getMonth()+1) + '/' + date.getDate() + ' · ' + (MODES.find(m => m.id === r.mode)?.name || '分析');
+    b.append(caption,meta);
+    b.onclick = () => showResult(r);
+    return b;
+  }));
+  markRecent();
+}
+function dayLabel(ts){
+  const d = new Date(ts), now = new Date();
+  const start = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((start(now) - start(d)) / 86400000);
+  if(diff === 0) return '今天'; if(diff === 1) return '昨天';
+  if(diff < 7) return '本周';
+  return `${d.getFullYear()}年${d.getMonth() + 1}月`;
+}
+async function renderHistory(){
+  const q = $('#hSearch').value.trim().toLowerCase(), pf = $('#hProfile').value, asc = $('#hSort').value === 'asc';
+  let list = await hAll();
+  if(pf) list = list.filter(r => r.profileId === pf);
+  if(q) list = list.filter(r => (r.input + ' ' + r.raw + ' ' + r.profileName).toLowerCase().includes(q));
+  list.sort((a, b) => asc ? a.ts - b.ts : b.ts - a.ts);
+  if(!list.length){ $('#hList').innerHTML = '<p class="muted" style="margin-top:20px">还没有记录。</p>'; return; }
+  let h = '', last = '';
+  for(const r of list){
+    const g = dayLabel(r.ts);
+    if(g !== last){ h += `<div class="hgroup">${esc(g)}</div>`; last = g; }
+    const firstCat = r.result?.categories?.find(c => c.items?.length);
+    const title = (r.input || '').trim().slice(0, 80) || (r.thumb ? '图片分析' : '（无文字）');
+    const mName = MODES.find(m => m.id === r.mode)?.name || '';
+    h += `<div class="hitem">
+      <div class="hthumb" data-thumb="${esc(r.id)}" title="点击更换预览图">${localThumb(r) ? `<img src="${esc(r.thumb)}" alt="">` : esc(firstCat?.items?.[0]?.en || '添加预览图')}</div>
+      <div class="hmeta"><div class="t">${esc(title)}</div>
+        <div class="s">${esc(new Date(r.ts).toLocaleString())} · ${esc(r.profileName)} · ${esc(mName)} · ${esc((r.cats || []).join('、'))}</div>
+        <div class="hact"><button class="btn sm" data-open="${esc(r.id)}">打开</button><button class="btn sm" data-reuse="${esc(r.id)}">重新编辑</button><button class="btn sm danger" data-del="${esc(r.id)}">删除</button></div>
+      </div></div>`;
+  }
+  $('#hList').innerHTML = h;
+}
+$('#aHistorySmall').onclick = $('#openHistory').onclick = () => { renderHistory(); openSheet('#histSheet'); };
+function refreshHistory(){ renderHistory(); refreshRecents(); }
+['input','change'].forEach(t => { $('#hSearch').addEventListener(t, renderHistory); });
+$('#hProfile').onchange = renderHistory; $('#hSort').onchange = renderHistory;
+$('#hList').onclick = async e => {
+  const t = e.target.closest('[data-open],[data-reuse],[data-del],[data-thumb]'); if(!t) return;
+  const all = await hAll();
+  if(t.dataset.thumb){ thumbTarget = t.dataset.thumb; $('#hThumbFile').click(); return; }
+  const id = t.dataset.open || t.dataset.reuse || t.dataset.del, r = all.find(x => x.id === id); if(!r) return;
+  if(t.dataset.open){ showResult(r); closeSheets(); }
+  else if(t.dataset.reuse){
+    $('#inputText').value = r.input || ''; countInput();
+    if(getProfile(r.profileId)){ state.profileId = r.profileId; state.cats[r.profileId] = r.cats; }
+    state.mode = r.mode; saveState(); renderProfileSel(); renderModes(); renderCats(); showResult(r); closeSheets(); focusInput(); toast('已载入到输入区');
+  }else if(t.dataset.del){ if(await ask('删除这条记录？')){ await hDel(id); refreshHistory(); } }
+};
+$('#hThumbFile').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if(!f || !thumbTarget) return;
+  const all = await hAll(), r = all.find(x => x.id === thumbTarget); if(!r) return;
+  r.thumb = await shrink(await readFile(f), 300, .8); await hPut(r); refreshHistory(); toast('预览图已更新');
+};
+$('#hExport').onclick = async () => download('prompt-history.json', JSON.stringify({type:'prompt-analyzer-history', version:1, items:await hAll()}));
+$('#hImport').onclick = () => $('#hFile').click();
+$('#hFile').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if(!f) return;
+  try{
+    const d = JSON.parse(await readFile(f, true)), items = (d.items || []).filter(x => x && x.id && x.ts);
+    for(const it of items) await hPut(it);
+    refreshHistory(); toast(`已导入 ${items.length} 条`);
+  }catch(_){ toast('文件格式不对'); }
+};
+$('#hClear').onclick = async () => { if(await ask('清空全部历史记录？此操作无法撤销，建议先导出。')){ await hClearAll(); refreshHistory(); } };
+
+const toStudio=pairTools(async data=>{
+  if(data?.kind!=='analyze'||typeof data.text!=='string')return;
+  if(busy||$('#dlg').classList.contains('open'))return toast('请先完成当前操作，再从 Roll 发送。');
+  if(analysisInput.value.trim() && analysisInput.value!==data.text && !await ask('用 Roll 组合替换当前输入？分析规则和参考图会保留。'))return;
+  closeSheets();
+  analysisInput.value=data.text;
+  countInput();
+  focusInput();
+  toast('已带入 Roll 组合，确认后点击「开始分析」。');
+});
+$('#sendInput').onclick=()=>{
+  const base=analysisInput.value.trim();
+  if(!base)return toast('先输入提示词');
+  toStudio({kind:'nai',prompts:{base}});
+};
+mountGallery(async(name,base,chars)=>{
+  const input = $('#inputText');
+  const sample = [base, ...chars.map((ch,j) => 'Character '+(j+1)+': '+ch)].join('\n');
+  if(input.value.trim() && input.value !== sample && !await ask('用「'+name+'」替换输入框里的提示词？参考图和分析设置会保留。')) return;
+  input.value = sample;
+  countInput();
+  focusInput();
+});
+bindTextApi(apiHint);
+/* ============ 启动 ============ */
+if(!getProfile(state.profileId)) state.profileId = profiles[0].id;
+renderProfileSel(); renderModes(); renderCats(); renderImg();
+apiHint();
+refreshRecents();
+}
+</script>
+</body>
+</html>
