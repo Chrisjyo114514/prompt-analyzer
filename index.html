@@ -435,6 +435,10 @@ textarea[data-uc],textarea[data-rolled]{field-sizing:content;height:auto;resize:
 .rSub .rGrow{font-weight:500}
 .rOff{opacity:.62}
 .rSubBox .rLine{gap:3px}
+#roller .rSub .btn{padding:0 4px;font-size:12px}
+.rSub{gap:3px}
+.rWarn{font-size:12px;line-height:1.5;color:#ffbd87;overflow-wrap:anywhere;margin:4px 0}
+.rDialog a{color:var(--gold)}
 .rScopeEnd{display:flex;gap:6px;margin:7px 0 14px;flex-wrap:wrap}
 .rScopeEnd button,#rSend .btn,#qRoll,#qSend{flex:auto}
 .rWide{width:100%}
@@ -2357,7 +2361,7 @@ const rollUI = (()=>{
     '材质':{'纹理':'silk|velvet|lace|denim|leather|cotton|satin|knit'},
     '互动':{'互动动作':'hug|holding hands|high five|handshake|patting head|linking arms|looking at another'}
   };
-  const defaults={'镜头':2,'场景':2,'光线':1,'特效':0,'外貌':3,'表情':1,'动作':2,'服装':3,'互动':1};
+  const defaults={'镜头':2,'场景':2,'光线':1,'特效':0,'外貌':0,'表情':1,'动作':2,'服装':3,'互动':1};
   const srcNames={core:'内置',mine:'手动',analysis:'分析提取',ai:'AI 扩充',file:'文件',chunks:'Chunks'};
   const makeSub=(name,on=true)=>({id:uid(),name,on,lock:false,tags:[],pins:[],count:1,sources:Object.keys(srcNames)});
   const fixed=name=>({id:uid(),fixed:true,name,text:'',negative:''});
@@ -2508,8 +2512,98 @@ const rollUI = (()=>{
   function fixedTags(p){
     return p.blocks.filter(b=>b.fixed).flatMap(b=>split(b.text));
   }
+  // 同一角色内部以及 Base 与角色之间检查；两个不同角色可以有不同的姿势。
+  const rulesKey='pa.roll.conflicts.1';
+  const basicRules=[
+    'from behind = @表情 | looking at viewer | open mouth | smile | closed eyes',
+    'portrait | close-up = @动作/腿部 | kneeling | squatting | crossed legs | knees together | one leg raised | full body',
+    'from above = from below'
+  ].join('\n');
+  function compileRules(text){
+    const rules=[];
+    for(const [i,line] of text.split('\n').entries()){
+      if(!line.trim())continue;
+      const sides=line.split('=').map(part=>part.split('|').map(norm));
+      if(sides.length!==2||sides.some(side=>side.includes('')))throw Error('第 '+(i+1)+' 行请用一个 = 分隔两侧，不能留空。');
+      rules.push(sides.map(side=>new Set(side)));
+    }
+    return rules;
+  }
+  let policy=LS.get(rulesKey,null),rules;
+  try{rules=compileRules(policy.text);}catch{policy={text:basicRules,auto:false};rules=compileRules(basicRules);}
+  function conflictEditor(){
+    modal('冲突规则',`<label class="f" for="rvPolicy">发现冲突时</label>
+      <select id="rvPolicy"><option value="warn">只标警告</option><option value="auto" ${policy.auto?'selected':''}>自动重抽未锁项</option></select>
+      <p class="rHint">自动模式只在抽词时尝试本地替换，不会多调用 API。固定词、锁定词和手动编辑都保留。无法解决时仍显示警告。</p>
+      <label class="f" for="rvRules">每行一条，等号两边的词同时出现时提示冲突</label>
+      <textarea rows="8" id="rvRules" spellcheck="false" maxlength="12000">${esc(policy.text)}</textarea>
+      <p class="rHint">用 | 分隔备选词。@表情 匹配整个分类，@动作/腿部 匹配子分类。可添加如 rain = sunny 的规则。留空可关闭这组检查。</p>
+      <div class="rLine">${btn('saveRules','保存规则','','pri')}${btn('resetRules','填入默认规则')}${btn('library','返回词库',viewing?.id)}</div>`);
+  }
+  function conflicts(col){
+    if(!rules.length)return [];
+    const found=[],items=[];
+    for(const p of scopes())for(const b of p.blocks){
+      for(const s of b.fixed?[null]:b.subs.filter(t=>t.on)){
+        const tags=s?at(s,col):split(b.text);
+        if(!tags.length)continue;
+        const names=s?[norm('@'+b.name),norm('@'+b.name+'/'+s.name)]:[];
+        items.push({p,b,s,names,tags:tags.flatMap(raw=>norm(raw).split(',').map(v=>({name:v.trim(),raw})))});
+      }
+    }
+    function matches(side){
+      return items.flatMap(item=>{
+        const category=item.names.some(name=>side.has(name));
+        const tag=item.tags.find(t=>side.has(t.name));
+        if(!category&&!tag)return [];
+        return [{...item,term:category?item.b.name:tag.name,pinned:!item.s||locked(item.b,item.s)||
+          (category?item.s.pins.length>0:item.s.pins.includes(tag.raw))}];
+      });
+    }
+    for(const [left,right] of rules){
+      const a=matches(left),b=matches(right);
+      for(const x of a)for(const y of b){
+        if(x.p!==y.p&&x.p.id!=='base'&&y.p.id!=='base')continue;
+        found.push({x,y,msg:x.term+' / '+y.term});
+      }
+    }
+    return found;
+  }
+  function resolveConflicts(col,slots){
+    if(!policy.auto)return;
+    const editable=new Map(slots.map(t=>[t.s.id,t]));
+    let issues=conflicts(col);
+    const tried=new Set();
+    while(issues.length){
+      const t=issues.flatMap(({x,y})=>[y,x]).find(z=>!z.pinned&&editable.has(z.s.id)&&!tried.has(z.s.id));
+      if(!t)break;
+      const {s,p,b}=t;
+      tried.add(s.id);
+      const used=fixedTags(p).concat(active().filter(a=>a.p===p&&a.s!==s).flatMap(a=>at(a.s,col)));
+      const pool=editable.get(s.id).pool||poolFor(b,s);
+      const options=pool.slice();
+      const start=issues.length;
+      for(let i=0;i<24&&options.length;i++){
+        const pick=randomItem(options);
+        options.splice(options.indexOf(pick),1);
+        const tags=allowed(split(pick.text),used.concat(s.pins));
+        if(!tags.length)continue;
+        const rest=s.count>1?pool.filter(w=>w!==pick):[];
+        for(let n=1;n<s.count&&rest.length;n++){
+          const extra=randomItem(rest);
+          rest.splice(rest.indexOf(extra),1);
+          tags.push(...allowed(split(extra.text),used.concat(s.pins,tags)));
+        }
+        const next=mergePins(s,tags),remaining=conflicts({...col,[s.id]:next});
+        if(remaining.length<issues.length){col[s.id]=next;issues=remaining;}
+        if(!issues.some(({x,y})=>x.s===s||y.s===s))break;
+      }
+      if(issues.length<start)tried.clear();
+    }
+  }
+  const poolFor=(b,s)=>library(b,s).filter(w=>!w.ban&&s.sources.includes(w.src));
   function draw(targets,count){
-    const slots=targets.map(t=>({...t,pool:library(t.b,t.s).filter(w=>!w.ban&&t.s.sources.includes(w.src))}));
+    const slots=targets.map(t=>({...t,pool:poolFor(t.b,t.s)}));
     const touched=new Set(targets.map(t=>t.s.id)),result=[];
     for(let i=0;i<count;i++){
       const col=values(),taken=new Map(scopes().map(p=>[p.id,fixedTags(p)]));
@@ -2530,6 +2624,7 @@ const rollUI = (()=>{
         col[s.id]=fresh.length?mergePins(s,fresh):mergePins(s,allowed(s.tags,used));
         if(!fresh.length)used.push(...col[s.id]);
       }
+      resolveConflicts(col,slots);
       result.push(col);
     }
     return result;
@@ -2624,6 +2719,7 @@ const rollUI = (()=>{
         if(!raw||raw.length>500||/artist:|!macro:|\|\|/i.test(raw))throw Error('AI 返回的槽位内容不完整或格式有误，请重试。');
         v[s.id]=mergePins(s,split(raw));
       });
+      resolveConflicts(v,targets);
       return v;
     });
   }
@@ -2698,7 +2794,7 @@ const rollUI = (()=>{
         <div class="rSub"><input type="checkbox" aria-label="启用${esc(s.name)}" data-enable="${s.id}" ${s.on?'checked':''} ${b.lock?'disabled':''}>
           ${tool('lock',s.lock?'lock':'open',(s.lock?'解锁':'锁定')+s.name,s.id,b.lock?'disabled':'')}
           <button class="rGrow" data-r="edit" data-id="${s.id}">${esc(s.name)}</button>
-          ${tool('edit','edit','编辑'+s.name,s.id)}${btn('library','词库',s.id,'ghost')}
+          ${tool('edit','edit','编辑'+s.name,s.id)}${btn('library','词库',s.id,'ghost')}${btn('aiWords','AI 扩充',s.id,'ghost')}
           ${tool('roll','dice','重抽'+s.name,s.id,!s.on||locked(b,s)?'disabled':'')}</div>
         ${s.on?'<div class="rPills">'+(tagLine(b,s)||'<span class="rHint">暂无内容</span>')+'</div>':''}</div>`).join('')+
         '<div class="rLine">'+btn('addsub','＋ 子分类',b.id,'ghost')+btn('sources','设置整类来源',b.id,'ghost')+'</div>':
@@ -2738,6 +2834,8 @@ const rollUI = (()=>{
     const pr=assemble();
     el('Preview').innerHTML=promptList(pr).map(([name,text],i)=>`<div class="rStrip ${name.endsWith(' UC')?'rUCLabel':''}"><strong>${esc(name)}</strong>${tool('copy','copy','复制 '+name,i)}</div><pre class="cInk rPreviewText">${text?promptMarkup(text):'暂未填写'}</pre>`).join('');
     const p=readNai();
+    const notes=distinct(conflicts(values()).map(v=>v.msg));
+    if(notes.length)el('Preview').insertAdjacentHTML('afterbegin','<p class="rWarn">⚠ 可能冲突 · '+esc(notes.join(' · '))+'</p>');
     el('Params').textContent='沿用生图页 · V5 '+(p.model==='full'?'Full':'Curated')+' · '+p.width+' × '+p.height+' · '+p.steps+' 步';
     if(isMedium(p)&&hasUC(pr))el('Params').textContent='Medium 不使用自定义 UC，生图前请切换到 High。';
     el('Token').hidden=!naiToken;
@@ -2771,6 +2869,7 @@ const rollUI = (()=>{
     const all=columns.length?columns:[values()];
     const indices=narrow.matches?[mobileIndex]:all.map((_,i)=>i);
     const cols=indices.map(i=>projected(all[i]));
+    const issues=cols.map(conflicts);
     const row=(b,s)=>{
       const label=s?s.name:b.name;
       const live=s?[s]:b.subs.filter(t=>t.on);
@@ -2779,8 +2878,9 @@ const rollUI = (()=>{
         const i=indices[j];
         const tags=s?at(s,col):allTags(b,col);
         const match=live.every(t=>originOf(t)===i);
+        const warnings=distinct(issues[j].filter(({x,y})=>live.includes(x.s)||live.includes(y.s)).map(v=>v.msg));
         return `<td class="${match?'match':''}"><button class="rCell" data-r="take" data-id="${s?.id||b.id}" data-i="${i}" ${frozen||!tags.length?'disabled':''} title="${frozen?'已锁定':'选择采用或采用并锁定'} · ${esc(label)}">
-          ${frozen?'<span class="rMini">已锁定</span>':''}${esc(tags.join(', ')||'—')}</button>
+          ${frozen?'<span class="rMini">已锁定</span>':''}${esc(tags.join(', ')||'—')}${warnings.length?'<span class="rWarn">⚠ '+esc(warnings.join(' · '))+'</span>':''}</button>
           ${frozen?'':tool('editResult','edit','编辑候选 '+letter(i)+' · '+label,s?.id||b.id,'data-i="'+i+'"')}</td>`;
       }).join('')}</tr>`;
     };
@@ -2963,7 +3063,7 @@ ${JSON.stringify(wordExample,null,2).replace(/^/gm,'    ')}
     if(!s){message('先添加一个随机分类。');return;}
     viewing=s;libFilter='';libSource='';
     modal('词库管理',`<select id="rvScope" aria-label="选择子分类">${targets(s.id)}</select>
-      <div class="rLine">${btn('guide','给 AI 的说明书')}${btn('pasteWords','粘贴导入','','pri')}${btn('file','导入文件')}</div>
+      <div class="rLine">${btn('rules','冲突规则')}${btn('guide','给 AI 的说明书')}${btn('pasteWords','粘贴导入','','pri')}${btn('file','导入文件')}</div>
       <input type="file" id="rvFile" accept=".json,.txt,.csv" hidden>
       <p class="rHint">同名分类共用词库。勾选决定当前槽位从哪些来源抽取。</p>
       <div id="rvSources">${sourceOptions(s)}</div>
@@ -2978,7 +3078,16 @@ ${JSON.stringify(wordExample,null,2).replace(/^/gm,'    ')}
         <div class="rLine">${btn('wordSample','下载 JSON 示例')}${btn('export','导出全部个人词条')}</div>
       </details>
       <div class="rLine">${btn('edit','编辑当前槽位',s.id)}${btn('useLibrary','启用并本地重抽',s.id)}</div>`);
-    listWords();
+    updateCounts();listWords();
+  }
+  function updateCounts(){
+    const counts=new Map();
+    for(const opt of $('#rvScope').options){
+      const sub=child(opt.value),cat=parent(opt.value);
+      const key=JSON.stringify([cat.name,sub.name]);
+      if(!counts.has(key))counts.set(key,library(cat,sub).length);
+      opt.textContent=catLabel(cat,sub)+' · '+counts.get(key)+' 条';
+    }
   }
   function listWords(){
     const s=viewing,b=parent(s.id);if(!b)return;
@@ -3119,7 +3228,7 @@ ${JSON.stringify(wordExample,null,2).replace(/^/gm,'    ')}
   }
   async function air(){
     const s=viewing,b=parent(s.id);
-    modal('AI 扩充 · '+b.name+' / '+s.name,`<p class="rGuide">通过文本 API 生成新词，先预览再入库。只发送分类、补充要求和少量现有词条。</p>
+    modal('AI 扩充 · '+b.name+' / '+s.name,`<p class="rHint">也可把 <a href="./ROLL_AI_GUIDE.md" target="_blank" rel="noopener">ROLL_AI_GUIDE.md</a> 交给其他 AI，再到词库粘贴导入返回的 JSON。</p><p class="rGuide">通过文本 API 生成新词，先预览再入库。只发送分类、补充要求和少量现有词条。</p>
       <textarea id="rvIdea" rows="3" placeholder="补充要求（可选）"></textarea>
       <div class="rLine">${btn('getAI','生成 12 条','','pri')}${btn('library','返回词库',s.id)}</div>
       <div id="rvProposed"></div>`);
@@ -3351,15 +3460,24 @@ ${JSON.stringify(wordExample,null,2).replace(/^/gm,'    ')}
         if(!entries().length)throw Error('请先添加分类。');
         modal('AI 扩充词库',`<label class="f">选择要扩充的子分类</label><select id="rvToExpand">${targets(active()[0]?.s.id)}</select><div class="rLine">${btn('expandNext','下一步','','pri')}</div>`);break;
       case 'expandNext':viewing=child($('#rvToExpand').value);air();break;
-      case 'aiWords':air();break;
+      case 'aiWords':if(s)viewing=s;air();break;
       case 'getAI':await expandAI(t);break;
       case 'acceptAI':added('ai',checked('ai'));break;
       case 'ban':settings[w.key]={w:w.w||1,ban:!w.ban};saveWords();listWords();break;
       case 'delWord':
         if(confirm('从共享词库删除这个词条？')){
           words=words.filter(x=>keyOf(x.cat,x.sub,x.text)!==w.key);
-          delete settings[w.key];saveWords();listWords();
+          delete settings[w.key];saveWords();updateCounts();listWords();
         }break;
+      case 'rules':conflictEditor();break;
+      case 'resetRules':$('#rvRules').value=basicRules;break;
+      case 'saveRules':{
+        const text=$('#rvRules').value;
+        rules=compileRules(text);
+        policy={text,auto:$('#rvPolicy').value==='auto'};
+        LS.set(rulesKey,policy);dlg.close();render();
+        message(policy.auto?'冲突时自动重抽未锁项。':'冲突时只显示警告。');break;
+      }
       case 'guide':guideDialog();break;
       case 'copyGuide':await copyGuide();break;
       case 'downloadGuide':download('ROLL_AI_GUIDE.md',$('#rvGuide').value,'text/markdown;charset=utf-8');break;
@@ -3407,7 +3525,7 @@ ${JSON.stringify(wordExample,null,2).replace(/^/gm,'    ')}
     fitPrompt(t);
     block(fixed||uc)[uc?'negative':'text']=t.value;
     if(uc)t.closest('.rBlock').querySelector('.rUCToggle').classList.toggle('filled',!!t.value.trim());
-    persist();preview();
+    persist();preview();if(!uc&&page==='board')display();
   };
   el('Blocks').onchange=e=>{
     const t=e.target,{kind,enable}=t.dataset;
