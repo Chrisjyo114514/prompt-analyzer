@@ -358,6 +358,9 @@ body.roll #roller{background:var(--stage);font-size:14px}
 #rWordList{scrollbar-width:thin}
 .rDialog .rLine input:focus-visible{outline-offset:-1px}
 #rSide #rBlocks{overflow-anchor:none}
+body.roll.localRoll #openApi,#rSend #rGen.needsToken{background:transparent;color:var(--mute)}
+#rSend #rGen.needsToken{border:1px dashed #494d6c;font-weight:500}
+body.roll.localRoll #openApi:hover,#rSend #rGen.needsToken:hover{color:var(--gold);background:var(--ctrl)}
 #rHelp{border:1px solid #454967;border-radius:50%;font-weight:700;color:var(--gold)}
 #rIntro{margin:0 0 12px;padding:12px;background:#232640;border:1px solid #424766;border-radius:8px;font-size:13px}
 #rChoice{position:fixed;margin:0;border-radius:8px;border:1px solid #555977;background:var(--panel);color:var(--ink);box-shadow:0 9px 30px #0008;padding:8px}
@@ -2707,6 +2710,8 @@ const rollUI = (()=>{
     </section>`).join('')+btn('addchar','＋ 添加角色','','rWide');
     if(!nativePromptSize)el('Blocks').querySelectorAll('[data-fixed],[data-uc]').forEach(fitPrompt);
     el('Mode').value=cfg.mode;
+    document.body.classList.toggle('localRoll',cfg.mode==='local');
+    $('#openApi').title=cfg.mode==='local'?'本地 Roll 无需 API，仅使用 AI 功能时需要设置':'配置文本模型和密钥';
     el('Again').textContent=cfg.mode==='smart'?'AI 再搭配':'再 Roll';
     el('AgainUndo').disabled=!past.length;
     el('Margin').hidden=cfg.mode==='local';
@@ -2725,7 +2730,10 @@ const rollUI = (()=>{
     const p=readNai();
     el('Params').textContent='沿用生图页 · V5 '+(p.model==='full'?'Full':'Curated')+' · '+p.width+' × '+p.height+' · '+p.steps+' 步';
     if(isMedium(p)&&hasUC(pr))el('Params').textContent='Medium 不使用自定义 UC，生图前请切换到 High。';
-    el('Token').textContent=naiToken?'生图 API ✓':'生图 API';
+    el('Token').hidden=!naiToken;
+    el('Token').textContent='生图 API ✓';
+    el('Gen').classList.toggle('needsToken',!naiToken);
+    el('Gen').textContent=naiToken?'生成当前 1 张':'先设置生图 API';
   }
   function selection(){
     el('Selected').textContent='已选 '+picked.size+' 套';
