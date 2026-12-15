@@ -358,6 +358,23 @@ body.roll #roller{background:var(--stage);font-size:14px}
 #rWordList{scrollbar-width:thin}
 .rDialog .rLine input:focus-visible{outline-offset:-1px}
 #rSide #rBlocks{overflow-anchor:none}
+#rHelp{border:1px solid #454967;border-radius:50%;font-weight:700;color:var(--gold)}
+#rIntro{margin:0 0 12px;padding:12px;background:#232640;border:1px solid #424766;border-radius:8px;font-size:13px}
+#rChoice{position:fixed;margin:0;border-radius:8px;border:1px solid #555977;background:var(--panel);color:var(--ink);box-shadow:0 9px 30px #0008;padding:8px}
+#rChoice::backdrop{background:#06071844}
+#rChoice small{display:block;padding:0 3px 6px;max-width:205px;overflow-wrap:anywhere;color:#cbcfe5}
+#rChoice .btn{min-height:37px}
+#rIntro strong{color:var(--gold)}
+#rIntro p{color:var(--mute);margin:4px 0 0;font-size:12px}
+#rIntro ol{padding-left:22px;margin:5px 0;line-height:1.9}
+#rIntro li::marker{color:var(--gold);font-weight:600}
+#rTip{position:fixed;z-index:1000;pointer-events:none;max-width:min(280px,90vw);background:#343958;color:var(--ink);border:1px solid #555d86;box-shadow:0 5px 20px #0006;padding:7px 10px;border-radius:6px;font-size:13px;overflow-wrap:anywhere}
+#roller :is([title],[data-tip]){-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
+.rLegend{display:flex;align-items:center;flex-wrap:wrap;gap:5px 16px;margin:0 0 12px;color:#c1c4da;font-size:12px}
+.rLegend b,.rLegend svg{color:var(--gold)}
+.rLegend span{display:inline-flex;align-items:center;gap:5px}
+.rLegend i{width:13px;height:13px;background:#31303a;border:1px solid var(--gold);border-radius:3px}
+.rLegend .rGlyph{width:14px;height:14px}
 #rSide{border-right:1px solid var(--line)}
 #rOutput{border-left:1px solid var(--line)}
 #rSide>.rBar select{flex:1}
@@ -470,7 +487,9 @@ textarea[data-uc],textarea[data-rolled]{field-sizing:content;height:auto;resize:
 .rMatrix .rBand{font-size:13px;color:var(--gold);padding:10px 0 2px;letter-spacing:.015em}
 .rMatrix .rAxis button{width:100%;padding:4px 0;background:none;border:0;text-align:left;color:inherit}
 .rMatrix .rAxis button:hover{color:var(--gold)}
-.rCellHead{font-size:13px;background:var(--ctrl);padding:7px;border-radius:6px}
+.rCellHead{font-size:13px;background:var(--ctrl);padding:5px 6px;border-radius:6px;gap:10px}
+.rCellHead small{font-weight:400;color:#bfc3da;font-size:11px}
+.rMatrix .rCellHead .btn{border-color:#434866;color:var(--ink)}
 .rCellHead label{display:flex;align-items:center;gap:5px;flex:1;cursor:pointer}
 .rCellHead input,.rDialog input[type=checkbox]{accent-color:var(--gold);margin:0;width:15px;height:15px}
 .rMatrix .rCell{width:100%;padding:10px;border:0;text-align:left;line-height:1.55;font-size:13px;overflow-wrap:anywhere;background:none;display:block}
@@ -825,7 +844,8 @@ textarea[data-uc],textarea[data-rolled]{field-sizing:content;height:auto;resize:
         <option value="local">本地随机</option><option value="expand">本地 ＋ AI 扩充</option><option value="smart">AI 智能搭配</option>
       </select>
       <button class="btn sm" id="rLibrary">词库</button>
-      <button class="btn sm" id="rPresets">方案</button>
+      <button class="btn sm" id="rPresets" title="保存或载入整套固定词、候选、角色和抽取设置">方案</button>
+      <button class="rIcon" id="rHelp" title="重新查看 Roll 使用引导" aria-label="查看 Roll 使用引导">?</button>
     </div>
     <div id="rMargin" hidden></div>
     <div id="rBlocks" class="rScroll"></div>
@@ -835,7 +855,7 @@ textarea[data-uc],textarea[data-rolled]{field-sizing:content;height:auto;resize:
         <button id="rRedo" class="btn sm" title="重做 Ctrl+Y" aria-label="重做">↷</button>
         <button id="rRelease" class="btn sm ghost">全部解锁</button>
         <div id="rCounts" class="rLine">
-          <button class="btn sm" id="rSingle">单套</button><button class="btn sm" id="rMulti">多套</button>
+          <button class="btn sm" id="rSingle" title="每次只抽一套提示词">单套</button><button class="btn sm" id="rMulti" title="一次抽取多套候选，方便分别比较和选用">多套</button>
           <select id="rCount" aria-label="候选数量"></select>
         </div>
       </div>
@@ -879,6 +899,12 @@ textarea[data-uc],textarea[data-rolled]{field-sizing:content;height:auto;resize:
     </div>
   </aside>
 </main>
+<dialog id="rChoice" aria-labelledby="rChoiceName">
+  <small id="rChoiceName"></small>
+  <button class="btn sm" id="rUse">采用</button>
+  <button class="btn sm pri" id="rFreeze">采用并锁定</button>
+</dialog>
+<div id="rTip" role="tooltip" hidden></div>
 <dialog id="rollDialog" class="rDialog" aria-labelledby="rollTitle">
   <div class="rLine rBar"><strong id="rollTitle"></strong><button class="btn sm" id="rClose" aria-label="关闭">关闭</button></div>
   <div class="rScroll" id="rContent"></div>
@@ -2195,6 +2221,48 @@ const rollUI = (()=>{
   const option=(v,t,selected)=>`<option value="${esc(v)}" ${selected?'selected':''}>${esc(t)}</option>`;
   const check=(k,value,label,yes)=>`<label class="rOption"><input type="checkbox" name="${k}" value="${esc(value)}" ${yes?'checked':''}>${esc(label)}</label>`;
   const checked=k=>Array.from(dlg.querySelectorAll('input[name="'+k+'"]:checked'),n=>n.value);
+  const introKey='pa.roll.intro.closed';
+  let intro=!LS.get(introKey,false);
+  function guide(){
+    return intro?`<div id="rIntro">
+      <div class="rLine"><strong>本地 Roll 无需 API</strong><button id="rGot" class="btn sm" style="margin-left:auto">知道了</button></div>
+      <ol><li>点分类名，勾选想随机的子分类。</li><li>点 ROLL，抽取一套或多套词。</li>
+      <li>点格子选「采用并锁定」，或点锁图标，继续 Roll 其他词。</li></ol>
+      <p>悬停或长按术语和图标查看说明。点「?」重看引导。</p></div>`:'';
+  }
+  el('Help').onclick=()=>{
+    intro=true;side();el('Blocks').scrollTop=0;el('Intro').scrollIntoView({block:'nearest'});
+  };
+  el('Blocks').addEventListener('click',e=>{
+    if(e.target.id==='rGot'){intro=false;LS.set(introKey,true);el('Intro').remove();}
+  });
+  const root=$('#roller'),tip=el('Tip');
+  let hold,held,hideTimer;
+  function hideTip(){clearTimeout(hold);clearTimeout(hideTimer);tip.hidden=true;}
+  function hint(t){
+    const box=t.getBoundingClientRect();
+    tip.textContent=t.dataset.tip||t.title;tip.hidden=false;
+    tip.style.left=Math.max(6,Math.min(innerWidth-tip.offsetWidth-6,box.left))+'px';
+    tip.style.top=(box.top>tip.offsetHeight+12?box.top-tip.offsetHeight-6:box.bottom+6)+'px';
+    hideTimer=setTimeout(hideTip,3600);
+  }
+  root.addEventListener('pointerdown',e=>{
+    held=null;hideTip();
+    const t=e.target.closest('[title],[data-tip]');
+    if(!t||e.pointerType==='mouse')return;
+    hold=setTimeout(()=>{held=t;hint(t);},470);
+  });
+  root.addEventListener('contextmenu',e=>{if(e.target.closest('[title],[data-tip]'))e.preventDefault();});
+  for(const name of ['pointerup','pointercancel'])document.addEventListener(name,()=>clearTimeout(hold));
+  document.addEventListener('scroll',hideTip,true);
+  root.addEventListener('click',e=>{
+    if(held?.contains(e.target)){e.preventDefault();e.stopImmediatePropagation();held=null;}
+  },true);
+  root.addEventListener('mouseover',e=>{
+    const t=e.target.closest('[data-tip]');
+    if(t&&!held&&!t.contains(e.relatedTarget)){hideTip();hint(t);}
+  });
+  root.addEventListener('mouseout',e=>{if(!held&&e.target.closest('[data-tip]'))hideTip();});
   const letter=i=>String.fromCharCode(65+i);
   const norm=v=>v.toLowerCase().trim().replace(/_/g,' ').replace(/^-?[\d.]+::|::$/g,'');
   const distinct=arr=>Array.from(new Set(arr));
@@ -2594,11 +2662,11 @@ const rollUI = (()=>{
     if(b.fixed){
       const showUC=opened.has(b.id),uc=b.negative?.trim()||'';
       return `<div class="rBlock rFixed" data-block="${b.id}">
-      <div class="rBlockTop">${grip}${icon('pin')}<button class="rGrow" data-r="menu" data-id="${b.id}">${esc(b.name)}</button>
-      ${btn('chunk','Chunks',b.id,'ghost')}${menu}</div>
+      <div class="rBlockTop">${grip}${icon('pin')}<button class="rGrow" title="固定区保留画师串、角色特征等内容，Roll 不会改动" data-r="menu" data-id="${b.id}">${esc(b.name)}</button>
+      ${btn('chunk','Chunks',b.id,'ghost','title="从已保存的提示词片段里选取常用词组"')}${menu}</div>
       <textarea rows="2" data-fixed="${b.id}" spellcheck="false" aria-label="${esc(b.name)}" placeholder="${owner(b).id==='base'?'在此粘贴画师串或常驻词，Roll 不会改动':'输入 OC 外貌或其他固定描述'}">${esc(b.text)}</textarea>
       <div class="rUCBar">
-        <button class="rUCToggle ${uc?'filled':''}" data-r="uc" data-id="${b.id}" aria-expanded="${showUC}" aria-controls="uc-${b.id}">
+        <button class="rUCToggle ${uc?'filled':''}" title="UC 是不希望画面出现的内容，生图时自动带上" data-r="uc" data-id="${b.id}" aria-expanded="${showUC}" aria-controls="uc-${b.id}">
           ${icon('next')}<strong>UC · 负面提示词</strong><span>${showUC?'固定':esc(uc||'选填')}</span>
         </button>
         ${showUC?btn('chunkUC','Chunks',b.id,'ghost','title="插入负面词片段"'):''}
@@ -2606,7 +2674,7 @@ const rollUI = (()=>{
       <textarea rows="2" data-uc="${b.id}" id="uc-${b.id}" spellcheck="false" aria-label="${heading(owner(b))} · ${esc(b.name)} UC" placeholder="输入不想出现的内容，留空沿用生图页手填词" ${showUC?'':'hidden'}>${esc(b.negative||'')}</textarea></div>`;
     }
     const show=opened.has(b.id),live=b.subs.filter(s=>s.on);
-    const toggle=`<button class="rGrow" data-r="expand" data-id="${b.id}" aria-expanded="${show}">${esc(b.name)} <span class="rHint">${show?'⌃':'⌄'} ${live.length}/${b.subs.length}</span></button>`;
+    const toggle=`<button class="rGrow" title="已启用 ${live.length} / ${b.subs.length} 个子分类，点击选择随机项目" data-r="expand" data-id="${b.id}" aria-expanded="${show}">${esc(b.name)} <span class="rHint">${show?'⌃':'⌄'} 已开 ${live.length}/${b.subs.length}</span></button>`;
     const chips=live.map(s=>tagLine(b,s)).join('');
     return `<div class="rBlock ${b.lock?'frozen':''}" data-block="${b.id}">
       <div class="rBlockTop">${grip}${tool('lock',b.lock?'lock':'open',(b.lock?'解锁':'锁定')+b.name,b.id)}${toggle}
@@ -2628,13 +2696,13 @@ const rollUI = (()=>{
   });
   fixedResize?.observe(el('Blocks'));
   function side(){
-    el('Blocks').innerHTML=scopes().map((p,i)=>`<section>
-      <div class="rWho"><strong>${heading(p)}</strong>
+    el('Blocks').innerHTML=guide()+scopes().map((p,i)=>`<section>
+      <div class="rWho"><strong data-tip="${i?'Character Prompt 单独描述这个角色的外貌、表情和动作':'Base Prompt 描述整体画面，包括画风、场景和镜头'}">${heading(p)}</strong>
       ${i?`<select aria-label="角色 ${i} 类型" data-kind="${p.id}">${['girl','boy','other',''].map(k=>option(k,k||'自填',k===p.kind)).join('')}</select>${tool('person','more','管理角色 '+i,p.id)}`:
       `<label class="rHint"><input type="checkbox" id="rAuto" ${cfg.autoCount?'checked':''}> 自动人数</label>`}
       </div>
       ${p.blocks.map(lineBlock).join('')}
-      <div class="rScopeEnd">${btn('fixed','＋ 固定区',p.id)}${btn('group','＋ 分类',p.id)}
+      <div class="rScopeEnd">${btn('fixed','＋ 固定区',p.id,'','title="添加不参与随机的内容，例如画师串或角色固定词"')}${btn('group','＋ 分类',p.id)}
       ${i&&scopes().length>2?btn('link','＋ 互动',p.id):''}</div>
     </section>`).join('')+btn('addchar','＋ 添加角色','','rWide');
     if(!nativePromptSize)el('Blocks').querySelectorAll('[data-fixed],[data-uc]').forEach(fitPrompt);
@@ -2674,13 +2742,13 @@ const rollUI = (()=>{
       return `<tr><th class="rAxis">${s?'↳ '+esc(label):`<button data-r="detail" data-id="${b.id}" title="展开子分类">${esc(label)} ${expanded.has(b.id)?'−':'+'}</button>`}</th>${cols.map((col,i)=>{
         const tags=s?at(s,col):allTags(b,col);
         const match=live.every(t=>originOf(t)===i);
-        return `<td class="${match?'match':''}"><button class="rCell" data-r="take" data-id="${s?.id||b.id}" data-i="${i}" ${frozen||!tags.length?'disabled':''} title="${frozen?'已锁定':'继承并锁定'} · ${esc(label)}">
+        return `<td class="${match?'match':''}"><button class="rCell" data-r="take" data-id="${s?.id||b.id}" data-i="${i}" ${frozen||!tags.length?'disabled':''} title="${frozen?'已锁定':'选择采用或采用并锁定'} · ${esc(label)}">
           ${frozen?'<span class="rMini">已锁定</span>':''}${esc(tags.join(', ')||'—')}</button>
           ${frozen?'':tool('editResult','edit','编辑候选 '+letter(i)+' · '+label,s?.id||b.id,'data-i="'+i+'"')}</td>`;
       }).join('')}</tr>`;
     };
-    return `<p class="rGuide"><b>✦　${cols.length} 套候选</b>　点铅笔改词，点格子继承并锁定。金框标记当前来源，点分类名可展开。</p>
-    <div class="rMatrix"><table style="min-width:${cols.length*114+68}px"><thead><tr><th class="rAxis">分类</th>${cols.map((c,i)=>`<th><div class="rCellHead"><label><input type="checkbox" data-pickcol="${i}" aria-label="选择候选 ${letter(i)}" ${picked.has(i)?'checked':''}>${letter(i)}</label>${btn('apply','采用',i,'ghost','title="采用整列，保留锁定项"')}</div></th>`).join('')}</tr></thead><tbody>
+    return `<div class="rLegend"><b>✦　${cols.length} 套候选</b><span><i></i>当前采用</span><span data-tip="继承会把这一格带到当前组合，可选择是否锁定">点格子继承</span><span>${icon('edit')}改词</span></div>
+    <div class="rMatrix"><table style="min-width:${cols.length*143+72}px"><thead><tr><th class="rAxis">分类</th>${cols.map((c,i)=>`<th><div class="rCellHead"><label title="勾选生成对比图的候选，不会切换当前组合"><input type="checkbox" data-pickcol="${i}" aria-label="选择候选 ${letter(i)}" ${picked.has(i)?'checked':''}>${letter(i)}<small>对比</small></label>${btn('apply','采用',i,'ghost','title="采用整列，保留锁定项"')}</div></th>`).join('')}</tr></thead><tbody>
     ${scopes().map(p=>{
       const groups=p.blocks.filter(b=>b.subs?.some(s=>s.on));
       return groups.length?`<tr><th class="rBand" colspan="${cols.length+1}">${heading(p)}</th></tr>`+groups.map(b=>row(b)+(expanded.has(b.id)?b.subs.filter(s=>s.on).map(s=>row(b,s)).join(''):'')).join(''):'';
@@ -3092,6 +3160,17 @@ ${JSON.stringify(wordExample,null,2).replace(/^/gm,'    ')}
     el('Blocks').querySelector('[data-block="'+b.id+'"]')?.scrollIntoView({block:'nearest'});
   }
 
+  function chooseCell(t,id,i){
+    const choice=el('Choice'),box=t.getBoundingClientRect();
+    el('ChoiceName').textContent=letter(i)+' · '+(block(id)||child(id)).name;
+    const choose=lock=>{choice.close();inherit(columns[i]||values(),id,lock);};
+    el('Use').onclick=()=>choose(false);
+    el('Freeze').onclick=()=>choose(true);
+    choice.onclick=e=>{if(e.target===choice)choice.close();};
+    choice.showModal();
+    choice.style.left=Math.max(6,Math.min(innerWidth-choice.offsetWidth-6,box.x))+'px';
+    choice.style.top=Math.max(6,Math.min(innerHeight-choice.offsetHeight-6,box.bottom+4))+'px';
+  }
   async function act(t){
     const a=t.dataset.r,id=t.dataset.id,i=Number(t.dataset.i);
     const b=block(id),s=child(id),p=scope(id),w=wordRows[+id];
@@ -3108,7 +3187,7 @@ ${JSON.stringify(wordExample,null,2).replace(/^/gm,'    ')}
         commit();const v=s.tags[i];
         s.pins=s.pins.includes(v)?s.pins.filter(x=>x!==v):[...s.pins,v];finish();break;
       }
-      case 'take':inherit(columns[i]||values(),id);break;
+      case 'take':chooseCell(t,id,i);break;
       case 'editResult':editResult(id,i);break;
       case 'saveResult':saveResult(i);break;
       case 'cancelEdit':dlg.close();break;
