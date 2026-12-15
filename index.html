@@ -383,11 +383,11 @@ body.roll.localRoll #openApi:hover,#rSend #rGen.needsToken:hover{color:var(--gol
 #rSide>.rBar select{flex:1}
 #rMain{background:var(--stage)}
 #rTabs{justify-content:start}
-#rTabs>button:not([aria-pressed=true]),#rCounts button:not([aria-pressed=true]){background:none;color:var(--mute)}
+#rTabs>button:not([aria-pressed=true]){background:none;color:var(--mute)}
 :is(#roller,.rDialog) button[aria-pressed=true]{color:var(--gold);background:var(--blue-soft)}
 #rJump,#rCounts,#rCompare,#qFull{margin-left:auto}
 #rJump{display:none}
-#rMode,#rCounts select,#roller .rWho select,.rDialog select,.rDialog input[type=number]{padding:5px 7px;border:1px solid var(--line);min-height:33px;font-size:13px;background:var(--bg);border-radius:5px}
+#rMode,#roller .rWho select,.rDialog select,.rDialog input[type=number]{padding:5px 7px;border:1px solid var(--line);min-height:33px;font-size:13px;background:var(--bg);border-radius:5px}
 #rMode{font-weight:600}
 #rBlocks,#rPreview,#qBody{padding:10px 12px 16px}
 #rPreview,#rBlocks,#rDisplay{flex:1}
@@ -445,8 +445,9 @@ textarea[data-uc],textarea[data-rolled]{field-sizing:content;height:auto;resize:
 #rControl,#rSend,#rBatch{padding:10px 12px;border-top:1px solid var(--line)}
 #rSend{background:var(--panel)}
 #rUndo,#rRedo{font-size:19px;line-height:1;padding:0 8px}
-#rCounts{flex-wrap:nowrap;gap:1px;background:var(--bg);border-radius:5px}
-#rCounts select{width:49px;padding:3px}
+#rCounts{position:relative;display:flex;align-items:center;gap:9px}
+#rCounts:focus-within{outline:2px solid var(--gold)}
+#rCounts select{position:absolute;inset:0;width:100%;height:100%;cursor:pointer;opacity:0}
 #rRun{margin-top:9px;font-weight:700;letter-spacing:.03em}
 /* 单张等待只显示动态光带，确定的进度按已收到的图片数计算。 */
 #rTask{flex:none;margin:12px 14px 0;padding:10px 12px;border:1px solid var(--line);border-radius:7px;background:var(--panel)}
@@ -867,13 +868,12 @@ textarea[data-uc],textarea[data-rolled]{field-sizing:content;height:auto;resize:
     <div id="rBlocks" class="rScroll"></div>
     <div id="rControl">
       <div class="rLine">
-        <button id="rUndo" class="btn sm" title="撤销 Ctrl+Z" aria-label="撤销">↶</button>
-        <button id="rRedo" class="btn sm" title="重做 Ctrl+Y" aria-label="重做">↷</button>
+        <button id="rUndo" class="btn sm" title="撤销 Ctrl+Z" aria-label="撤销上次 Roll 或修改">↶</button>
+        <button id="rRedo" class="btn sm" title="重做 Ctrl+Y" aria-label="重做上次 Roll 或修改">↷</button>
         <button id="rRelease" class="btn sm ghost">全部解锁</button>
-        <div id="rCounts" class="rLine">
-          <button class="btn sm" id="rSingle" title="每次只抽一套提示词">单套</button><button class="btn sm" id="rMulti" title="一次抽取多套候选，方便分别比较和选用">多套</button>
-          <select id="rCount" aria-label="候选数量"></select>
-        </div>
+        <label id="rCounts" class="btn sm" title="单套每次抽一组词，多套同时抽 2 至 8 组供比较">抽取套数 <span aria-hidden="true">▾</span>
+          <select id="rCount" aria-label="选择单套或多套候选"></select>
+        </label>
       </div>
       <button class="btn pri rWide" id="rRun">Roll</button>
       <div id="rMsg" role="status"></div>
@@ -2818,14 +2818,11 @@ const rollUI = (()=>{
     el('Mode').value=cfg.mode;
     document.body.classList.toggle('localRoll',cfg.mode==='local');
     $('#openApi').title=cfg.mode==='local'?'本地 Roll 无需 API，仅使用 AI 功能时需要设置':'配置文本模型和密钥';
-    el('Again').textContent=cfg.mode==='smart'?'AI 再搭配':'再 Roll';
+    el('Again').textContent=(cfg.mode==='smart'?'AI 再搭配':'再 Roll')+' · '+(cfg.multi?cfg.count:1)+' 套';
     el('AgainUndo').disabled=!past.length;
     el('Margin').hidden=cfg.mode==='local';
     el('Margin').innerHTML=cfg.mode==='expand'?'本地抽取，需要新词时 '+btn('expandPicker','AI 扩充词库'):'每次 Roll 将通过文本 API 发送含固定词的提示词，可能收费。';
-    el('Count').value=String(cfg.count);
-    el('Count').hidden=!cfg.multi;
-    el('Single').setAttribute('aria-pressed',String(!cfg.multi));
-    el('Multi').setAttribute('aria-pressed',String(cfg.multi));
+    el('Count').value=cfg.multi?String(cfg.count):'1';
     el('Undo').disabled=!past.length;el('Redo').disabled=!future.length;
     el('Run').innerHTML=icon('dice')+'　'+(cfg.mode==='smart'?'AI 搭配':'ROLL')+'　·　'+(cfg.multi?cfg.count:1)+' 套';
     if(quick.open)paintQuick();
@@ -3512,7 +3509,7 @@ ${JSON.stringify(wordExample,null,2).replace(/^/gm,'    ')}
       case 'confirmRun':dlg.close();await generate();break;
     }
   }
-  el('Count').innerHTML=range(7,i=>option(i+2,i+2,i===2)).join('');
+  el('Count').innerHTML=range(8,i=>option(i+1,i?'多套 · '+(i+1)+' 套':'单套 · 1 套',i===3)).join('');
   for(const root of [$('#roller'),dlg,quick]){
     root.addEventListener('click',e=>{
       const t=e.target.closest('[data-r]');
@@ -3582,9 +3579,12 @@ ${JSON.stringify(wordExample,null,2).replace(/^/gm,'    ')}
   el('Release').onclick=()=>{
     commit();entries().forEach(({b,s})=>{b.lock=s.lock=false;s.pins=[];});finish();message('已解除随机槽位的锁定，固定区未改变。');
   };
-  el('Single').onclick=()=>{cfg.multi=false;finish();message('下一轮抽取 1 套。');};
-  el('Multi').onclick=()=>{cfg.multi=true;finish();message('下一轮抽取 '+cfg.count+' 套。');};
-  el('Count').onchange=e=>{cfg.count=limit(e.target.value);persist();side();};
+  el('Count').onchange=e=>{
+    const count=limit(e.target.value);
+    cfg.multi=count>1;
+    if(cfg.multi)cfg.count=count;
+    persist();side();message();
+  };
   el('Mode').onchange=e=>{
     cfg.mode=e.target.value;persist();side();
     message();
