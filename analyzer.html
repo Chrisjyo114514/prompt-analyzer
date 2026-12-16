@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>图片笔记 · 提示词分析器</title>
+<title>NAI 原图提取与 WD14 识别 · 图片提词</title>
 <link rel="stylesheet" href="./shared.css">
 <style>
 #aSidebar{display:flex;flex-direction:column;background:var(--panel);border-right:1px solid var(--line);min-height:0}
@@ -110,106 +110,250 @@ button.chip:hover{border-color:var(--gold);color:var(--gold)}
   #aProfile .btn{padding:0 7px}
   #catChips .chip{padding-inline:1px;font-size:12px}
 }
-/* 图文笔记 */
-#book{grid-template-columns:var(--sidebar) minmax(0,1fr);height:100dvh;overflow:hidden;background:var(--stage)}
-#shelf{padding:calc(var(--top) + 18px) 16px 10px;display:flex;flex-direction:column;gap:14px;background:var(--panel);border-right:1px solid var(--line);min-height:0}
+/* 图片提词 */
+:root{--bar:64px;--accent:var(--gold);--edge:#373b55}
+body.wd{--accent:#bdbbff}
+#extractHeader{width:100%;height:var(--bar);padding:0 clamp(14px,3vw,60px);gap:22px;position:relative;z-index:5;background:#17192c}
+#extractHeader::before{display:none}
+#extractHeader :is(a,button),#allNotes,#samplePhoto{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:0;background:none;text-decoration:none;color:var(--mute);font-size:14px;white-space:nowrap;padding:6px 0}
+#extractHeader :is(a,button):hover,#extractHeader [aria-current],#allNotes:hover,#samplePhoto:hover{color:var(--gold)}
+#extractHeader #brand{font-weight:700;font-size:18px;margin-right:auto;letter-spacing:.04em;color:var(--ink)}
+#brand svg{width:29px;color:var(--gold)}
+#extractHeader #openApi{background:var(--ctrl);padding:5px 12px;color:var(--ink)}
+#bookCount{font-size:12px;background:var(--ctrl);padding:0 6px;border-radius:5px}
+#bookTabs{margin:0 auto 0 0;display:none;gap:18px;background:none}
+body.ai #bookTabs{display:flex}
+body.ai #brand{margin-right:12px}
+body.ai #goAI{color:var(--gold)}
+#openNotes svg,#book svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#analyzer,#book{height:calc(100dvh - var(--bar))}
+#aSidebar{padding-top:0}
+#quickImage{display:flex;align-items:center;gap:6px;margin-top:9px;flex-wrap:wrap;color:var(--mute);font-size:12px}
+#quickImage button{border:1px solid var(--edge);background:var(--ctrl);border-radius:5px;padding:5px 7px;color:var(--gold)}
+#quickImage button:last-child{color:#c1c1ff}
+#shelf{width:min(420px,100%);padding:16px;gap:14px}
+#shelf .sh{padding:4px 0 12px}
 .bookrow{display:flex;align-items:center;gap:8px;justify-content:space-between;flex-wrap:wrap}
-#book small,#book p,#bookParams,#bookSource,#bookList time{font-size:13px;color:var(--mute);font-weight:400}
-#bookCount{margin-left:5px}
-#bookList,#paper{overflow:auto;scrollbar-width:thin;min-height:0}
-#bookList{flex:1}
+#shelf small,#book small,#book p,#bookParams,#bookList time{font-size:13px;color:var(--mute);font-weight:400}
+#bookList{overflow:auto;scrollbar-width:thin;flex:1}
 #bookList button{background:transparent;display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:1px solid transparent;border-radius:8px;padding:8px;margin-bottom:5px}
 #bookList button:hover,#bookList [aria-current]{background:var(--ctrl)}
 #bookList [aria-current]{border-color:#807c69;color:var(--gold)}
 #bookList img{width:62px;height:74px;object-fit:cover;border-radius:5px}
-#bookList b,#bookList time{display:block;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
-#bookBackup{border-top:1px solid var(--line);padding-top:8px}
-#paper{padding:clamp(16px,3vw,48px);overflow-wrap:anywhere}
-#bookEmpty{max-width:690px;margin:clamp(22px,15vh,192px) auto 0;text-align:center}
-#photoDrop{display:flex;align-items:center;flex-direction:column;width:100%;padding:clamp(25px,6vh,76px) 14px;gap:12px;background:var(--panel);border:1px dashed #535978;border-radius:14px;color:var(--mute);font-size:14px}
-#photoDrop strong{font-size:clamp(21px,3vw,28px);color:var(--ink)}
-#photoDrop b{line-height:40px;margin:12px 0 3px;padding:0 30px}
-#photoDrop:hover,#book.over #paper{background:var(--ctrl);border-color:var(--gold)}
-#book svg,#book a,#bookSource,#book h2{color:var(--gold)}
-#bookPage,#bookStatus{max-width:740px;margin:auto}
-#bookStatus{color:var(--warn);padding:12px 0}
-#bookTitle{font-weight:700;font-size:23px;border:0;padding:8px 0;background:none;margin:6px 0 12px}
-#bookPreview{display:block;width:100%;max-height:65vh;object-fit:contain;border-radius:7px;background:var(--bg)}
+#bookList b,#bookList time,#imageName,#recentGrid b{display:block;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+#bookBackup{border-top:1px solid var(--line);padding-top:14px}
+#book{display:block;overflow:auto;scrollbar-width:thin;background:radial-gradient(ellipse at 50% 20%,#1c1e36 0%,transparent 70%),#101222}
+#paper{max-width:1040px;margin:auto;padding:clamp(26px,6vh,86px) 36px 52px;overflow-wrap:anywhere}
+#lead{display:flex;justify-content:space-between;align-items:center;margin-bottom:23px}
+#lead h1{font-size:clamp(23px,2vw,30px);margin:0;letter-spacing:.035em}
+#lead span{color:#bdc1d6;font-size:13px;display:flex;align-items:center;gap:9px}
+#lead span:before{content:"";width:7px;height:7px;border-radius:50%;background:#85d9be;box-shadow:0 0 0 4px #85d9be11}
+#methods{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:22px}
+#methods button{display:flex;align-items:center;gap:16px;text-align:left;border:1px solid var(--edge);border-radius:13px;padding:20px;background:#1d2036}
+#methods button:hover{border-color:#8388a9}
+#methods button[aria-pressed=true]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 7%,#191b30)}
+#methods svg{width:46px;height:46px;background:#f6efbf13;color:var(--gold);padding:11px;border-radius:11px}
+#methods [data-method=wd14] svg{color:#bdbbff;background:#9994ff21}
+#methods b{font-size:18px}
+#methods [aria-pressed=true] b{color:var(--accent)}
+#methods small{display:block;margin-top:3px}
+#methods button:after{content:"";margin-left:auto;width:15px;height:15px;border:1.5px solid #555971;flex:none;border-radius:50%}
+#methods [aria-pressed=true]:after{background:var(--accent);box-shadow:inset 0 0 0 3px #25283d;border-color:var(--accent)}
+#photoDrop{position:relative;isolation:isolate;display:flex;align-items:center;flex-direction:column;width:100%;padding:clamp(35px,6vh,82px) 14px clamp(25px,4.5vh,66px);background:radial-gradient(ellipse at 50% 30%,#292d4c 0%,#191c32 69%);border:1px dashed #606689;border-radius:16px;color:var(--mute);font-size:14px}
+#photoDrop:before{content:"";position:absolute;inset:0;background:radial-gradient(#bac1ff25 .8px,transparent 1px) center/18px 18px;mask-image:linear-gradient(#000,transparent 97%);z-index:-1}
+#photoDrop:hover,#book.over #photoDrop{border-color:var(--accent);box-shadow:inset 0 0 32px #babfff0d}
+#book.over.hasImage #bookPage{outline:2px dashed var(--accent);outline-offset:5px}
+.fan{position:relative;height:clamp(106px,17vh,195px);aspect-ratio:1.8;margin-bottom:clamp(22px,4vh,46px)}
+.fan i{position:absolute;top:0;height:100%;left:50%;aspect-ratio:.74;border:3px solid #edeaff;border-radius:9px;background:url('./gallery.jpg') 50% 0/300% 200%;box-shadow:0 9px 24px #090b2088;transform:translateX(-50%);transition:transform .25s}
+.fan i:first-child{background-position:0 0;transform:translate(-115%,10%) rotate(-14deg)}
+.fan i:nth-child(2){background-position:100% 100%;transform:translate(15%,10%) rotate(14deg)}
+.fan:before,.fan:after{content:"✦";font-size:25px;position:absolute;top:5%;left:-12%;color:var(--gold)}
+.fan:after{left:106%;top:64%;font-size:18px;color:#c3c6ff}
+#photoDrop:hover .fan i:last-child{transform:translate(-50%,-5%)}
+#photoDrop strong{font-size:clamp(19px,2vw,23px);color:var(--ink);margin-bottom:6px}
+kbd{border:1px solid #444863;background:#282b45;border-radius:4px;padding:1px 5px;font:12px system-ui;color:#dce0f6}
+.pick{display:flex;align-items:center;gap:10px;justify-content:center;border-radius:8px;background:var(--accent);color:#181a2f;font-weight:700;font-size:16px;min-width:185px;padding:11px 24px;margin:24px 0 13px}
+#tipRow{display:flex;gap:10px;align-items:baseline;justify-content:space-between;margin:10px 1px;color:var(--mute);font-size:13px}
+#samplePhoto,#allNotes{color:var(--accent);font-size:13px}
+#recentNotes{margin-top:28px}
+#recentGrid{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin-top:10px}
+#recentGrid button{padding:0;text-align:left;background:none;border:none;font-size:13px}
+#recentGrid img{width:100%;aspect-ratio:1.25;object-fit:cover;border-radius:8px}
+#recentGrid button:hover img{outline:1px solid var(--gold)}
+#book.hasImage #paper{max-width:1430px;padding-top:24px}
+#book.hasImage #lead{display:none}
+#book.hasImage #methods button{padding:12px 18px}
+#bookPage{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);gap:20px;align-items:start}
+#photoColumn,#output{padding:20px;background:var(--panel);border:1px solid var(--line);border-radius:12px}
+#photoColumn{position:sticky;top:16px}
+#imageName{flex:1}
+#bookPreview{display:block;width:100%;max-height:calc(100dvh - 355px);min-height:130px;object-fit:contain;border-radius:8px;background:var(--bg);margin-top:14px}
 #bookParams{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
 #bookParams span{border-radius:4px;background:var(--ctrl);padding:3px 8px}
-#book h2{font-size:18px;margin:0}
-#bookText section,#bookGuess,#bookTools{margin:22px 0}
-#bookText pre{white-space:pre-wrap;overflow-wrap:anywhere;font-family:inherit;font-size:15px;line-height:1.8;margin:6px 0}
-#bookTools{justify-content:flex-start;padding:14px 0;border-block:1px solid var(--line)}
-#book textarea{field-sizing:content;min-height:78px;margin:8px 0;resize:none}
-#bookGuess{background:var(--panel);padding:16px;border:1px solid var(--line);border-radius:8px}
-#bookThreshold{display:block;width:100%}
-#bookSave{background:var(--gold);color:var(--bg)}
+#book h2{font-size:16px;margin:0}
+#bookSource{font-size:17px;color:var(--accent)}
+#bookStatus{color:var(--warn)}
+#bookText section,#bookGuess,#bookTools,#missing{margin:18px 0}
+#bookText pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;line-height:1.8;margin:5px 0;background:var(--bg);padding:12px;border-radius:6px}
+#bookTools{justify-content:flex-start}
+#noteForm{border-top:1px solid var(--edge);padding-top:4px}
+#book textarea{field-sizing:content;min-height:65px;resize:vertical}
+#bookGuess,#missing{border-radius:8px;background:var(--ctrl);padding:16px}
+#bookGuess a{color:var(--accent)}
+#bookGuess p{margin:0 0 12px;color:var(--ink)}
+.wdControls{display:flex;gap:10px;align-items:center;margin-bottom:12px;flex-wrap:wrap;font-size:14px}
+#bookThreshold{flex:1;min-width:76px;accent-color:var(--accent)}
+#tagStatus:not(:empty){padding-top:10px;color:var(--accent)}
+#bookTag,#bookSave{background:var(--accent);color:var(--bg)}
 #bookSave:disabled{background:var(--ctrl);color:var(--mute);opacity:1}
-#bookTabs{margin:0 auto 0 0}
-#bookTabs a{padding:6px 9px}
-@media(max-width:860px){
- #book{height:auto;display:block;min-height:85vh}
- #shelf{padding:12px;gap:8px;border-bottom:1px solid var(--line)}
- #bookList{display:flex;flex:none;gap:6px}
- #bookList button{flex:none;width:168px;padding:5px;gap:6px;font-size:13px;margin:0}
- #bookList img{width:40px;height:48px}
- #bookList p{margin:2px}
- #bookBackup{padding:0;border:none}
- #bookEmpty{margin-top:10px}
- #paper{overflow:visible}
- #bookTools .btn{padding:0 5px}
+@media(max-width:960px){
+ #paper{padding:24px 18px}
+ #methods,#bookPage{gap:12px}
+ #methods button,#book.hasImage #methods button{padding:14px;gap:10px}
+ #extractHeader{gap:14px}
+ #recentGrid{grid-template-columns:repeat(3,1fr)}
 }
-@media(max-width:405px){header::before{display:none}#bookTabs a{font-size:13px;padding:6px 5px}header .btn{padding:0 4px}header .peer{padding:4px 1px}}
+@media(max-width:860px){
+ #analyzer,#book{height:auto}
+ #book{min-height:calc(100dvh - var(--bar));overflow:visible}
+ #bookPage{grid-template-columns:1fr}
+ #photoColumn{position:static}
+ #bookPreview{max-height:34vh}
+ #photoColumn,#output{padding:14px}
+ body.ai #extractHeader{height:auto;flex-wrap:wrap;gap:5px 12px;padding-block:8px}
+ body.ai #brand{margin-right:auto}
+ body.ai #bookTabs{order:2;width:100%;justify-content:space-evenly}
+ body.ai #goAI{display:none}
+ #methods button:after{display:none}
+}
+@media(max-width:660px){
+ :root{--bar:56px}
+ #extractHeader{padding:0 12px;gap:12px}
+ #extractHeader #brand{font-size:15px;gap:4px}
+ #extractHeader :is(a,button){font-size:13px;gap:3px}
+ #brand svg{width:21px}
+ #openNotes svg,#bookCount,#peerPage svg{display:none}
+ #lead{margin-bottom:16px}
+ #lead h1{font-size:20px}
+ #lead span{font-size:11px}
+ #paper{padding:22px 13px}
+ #methods{gap:9px;margin-bottom:14px}
+ #methods button,#book.hasImage #methods button{display:block;padding:11px;position:relative}
+ #methods b{font-size:15px}
+ #methods small{font-size:12px}
+ #methods svg{width:22px;height:22px;display:block;margin-bottom:7px;background:none!important;padding:0}
+ #methods button:after{display:block;position:absolute;right:12px;top:14px;width:12px;height:12px}
+ .fan{height:114px}
+ #bookTools .btn{padding:0 7px}
+ #book.hasImage #methods small,#book.hasImage #methods button:after,#book.hasImage #methods svg{display:none}
+ #book.hasImage #methods button{text-align:center}
+ #tipRow{font-size:12px}
+ #extractHeader #openApi{padding:4px}
+}
+@media(max-width:380px){
+ #brand svg,#lead span{display:none}
+ #methods button{padding:9px}
+ #methods b{font-size:14px}
+ #bookTools .btn{padding:0 4px;font-size:12px}
+}
+#samplePhoto{flex:none}
+#quickImage span{white-space:nowrap}
+@media(max-width:660px){
+ #tipRow{align-items:flex-start;flex-direction:column;gap:3px}
+ #samplePhoto{padding:5px 0}
+ #photoDrop .keyHint{display:none}
+ .wdControls #bookTag{width:100%}
+}
+@media(min-width:861px) and (max-height:760px){
+ #paper{padding-top:24px}
+ #lead{margin-bottom:14px}
+ #methods button{padding:13px 16px}
+ #photoDrop{padding-block:28px}
+ .pick{margin-top:16px}
+}
+@media(prefers-reduced-motion:reduce){.fan i{transition:none}}
+
 </style>
 </head>
 <body>
-<header>
-  <nav id="bookTabs"><a href="#notes">图片笔记</a><a href="#analysis">提示词分析</a></nav>
-  <a class="peer" href="./index.html#roll" target="_blank" id="peerPage" title="在独立标签页打开工作台">工作台<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 12 12 4M4 4h8v8"/></svg></a>
-  <button class="btn" id="openApi">分析 API</button>
+<header id="extractHeader">
+  <a href="#nai" id="brand" title="图片提词首页"><svg viewBox="0 0 32 32" fill="currentColor" aria-hidden="true"><path d="M13 3Q14 15 26 16Q14 17 13 30Q12 17 0 16Q12 15 13 3M26 0Q26 6 32 6Q26 6 26 13Q26 6 20 6Q26 6 26 0"/></svg>图片提词</a>
+  <nav id="bookTabs" aria-label="提取方式">
+    <a href="#nai">NAI 原图提取</a><a href="#wd14">WD14 识别</a>
+  </nav>
+  <button id="openNotes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h13v18H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm-2 15q0-1 2-1h13M9 8h6"/></svg>图片笔记<span id="bookCount">0</span></button>
+  <a href="#analysis" id="goAI">AI 分析</a>
+  <button class="btn" id="openApi" hidden>分析 API</button>
+  <a class="peer" href="./index.html#roll" target="_blank" id="peerPage" title="打开 Roll 和生图工作台">工作台<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 12 12 4M4 4h8v8"/></svg></a>
 </header>
+<aside id="shelf" class="sheet" aria-label="图片笔记">
+  <div class="sh"><h2>图片笔记</h2><button class="btn sm" data-close>关闭</button></div>
+  <input type="search" id="bookSearch" placeholder="搜索标题、提示词或备注" aria-label="搜索图文笔记">
+  <div id="bookList"></div>
+  <small>只保存在当前浏览器。换设备前请导出备份。</small>
+  <div class="bookrow" id="bookBackup"><button class="btn sm" id="bookExport">导出备份</button><button class="btn sm" id="bookImport">导入备份</button></div>
+  <input hidden type="file" id="bookJSON" accept=".json">
+</aside>
 <main id="book">
-  <aside id="shelf">
-    <div class="bookrow"><strong>我的笔记 <small id="bookCount"></small></strong><button class="btn sm pri" id="addPhoto">＋ 导入图片</button></div>
-    <input type="file" hidden id="bookPhoto" accept="image/png,image/webp,image/jpeg">
-    <input type="search" id="bookSearch" placeholder="搜索标题、提示词或备注" aria-label="搜索图文笔记">
-    <div id="bookList"></div>
-    <div class="bookrow" id="bookBackup"><button class="btn ghost sm" id="bookExport">导出备份</button><button class="btn ghost sm" id="bookImport">导入备份</button></div>
-    <input hidden type="file" id="bookJSON" accept=".json">
-  </aside>
-  <section id="paper">
-    <div id="bookEmpty">
-      <button id="photoDrop">
-        <svg width="100" height="88" viewBox="0 0 100 88" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><rect x="10" y="18" width="61" height="53" rx="6" fill="#282c48" stroke="#727999" transform="rotate(-13 40 44)"/><rect x="24" y="16" width="63" height="56" rx="6" fill="#1c2039" stroke="currentColor"/><circle cx="43" cy="33" r="5" stroke="currentColor"/><path d="m31 60 13-12 8 7 15-17 13 15" stroke="currentColor"/><path d="M84 4q0 11 11 11-11 0-11 11 0-11-11-11Q84 15 84 4" fill="currentColor"/></svg>
-        <strong>从图片提取提示词</strong>
-        <span>拖入图片、粘贴，或点击选择原图</span>
-        <b class="btn pri">选择图片</b>
-        <small>PNG · WebP · JPG　 /　单张 32 MB 以内</small>
-      </button>
-      <p>优先在本机读取 NovelAI 元数据。没有原词时，可选择 WD14 识别。</p>
-    </div>
-    <article id="bookPage" hidden>
-      <div class="bookrow"><span id="bookSource"></span><button class="btn sm" id="bookSave">保存笔记</button></div>
-      <input type="text" id="bookTitle" placeholder="给图片起个名字" aria-label="笔记标题" maxlength="160">
-      <img id="bookPreview" alt="笔记配图">
+ <input type="file" hidden id="bookPhoto" accept="image/png,image/webp,image/jpeg">
+ <section id="paper">
+  <div id="lead"><h1>从图片提取提示词</h1><span>无需 API Key</span></div>
+  <div id="methods" role="group" aria-label="选择提取方式">
+    <button data-method="nai" aria-pressed="true">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m3 17 4-4 4 4 6-7 4 5"/></svg>
+      <span><b>NAI 原图提取</b><small>本地读取原词、角色、UC 和生成参数</small></span>
+    </button>
+    <button data-method="wd14" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V5q0-2 2-2h3m8 0h3q2 0 2 2v3m0 8v3q0 2-2 2h-3m-8 0H5q-2 0-2-2v-3M2 12h20M8 8h8M8 16h5"/></svg>
+      <span><b>WD14 识别</b><small>根据画面推断标签，适合截图和压缩图</small></span>
+    </button>
+  </div>
+  <div id="bookEmpty">
+    <button id="photoDrop">
+      <span class="fan" aria-hidden="true"><i></i><i></i><i></i></span>
+      <strong id="dropLabel">拖入 NovelAI 原图</strong>
+      <span class="keyHint">也可以按 <kbd>Ctrl</kbd> + <kbd>V</kbd> 粘贴图片</span>
+      <span class="pick"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>选择图片</span>
+      <small>PNG · WebP · JPG　单张不超过 32 MB</small>
+    </button>
+    <div id="tipRow"><span id="uploadHint"></span><button id="samplePhoto">试用示例 →</button></div>
+    <section id="recentNotes" hidden><div class="bookrow"><h2>最近的笔记</h2><button id="allNotes">查看全部 →</button></div><div id="recentGrid"></div></section>
+  </div>
+  <article id="bookPage" hidden>
+    <div id="photoColumn">
+      <div class="bookrow"><b id="imageName"></b><button class="btn sm" id="addPhoto">换一张</button><button class="btn sm ghost" id="closePhoto">清空</button></div>
+      <img id="bookPreview" alt="当前图片预览">
       <div id="bookParams"></div>
-      <div id="bookText"></div>
-      <div id="bookGuess" hidden>
-        <h2>没有读到原提示词</h2>
-        <p>WD14 会将这张预览图发给 <a href="https://huggingface.co/spaces/deepghs/wd14_tagging_online" target="_blank" rel="noopener noreferrer">Hugging Face · deepghs</a>。识别标签仅供参考，无法还原权重或 UC。</p>
-        <div class="bookrow"><label>置信度 <output id="bookScore">0.35</output><input aria-label="置信度" type="range" id="bookThreshold" min="0.1" max="0.9" step="0.05" value="0.35"></label>
-        <button id="bookTag" class="btn sm">上传预览图并识别</button></div>
-        <p id="tagStatus" role="status"></p>
-        <label class="f" for="bookManual">手动补充或粘贴标签</label><textarea id="bookManual" rows="2" placeholder="也可以从 WD14 页面复制结果到这里"></textarea>
+    </div>
+    <section id="output">
+      <div class="bookrow"><b id="bookSource" role="status"></b><button class="btn sm" id="bookSave">保存笔记</button></div>
+      <div id="missing" hidden>
+       <h2>没找到原提示词</h2><p>截图、复制或转发可能丢失元数据。可换用 NovelAI 下载的原图，或直接识别这张图。</p>
+       <button class="btn pri" id="tryWD">用 WD14 识别这张图 →</button>
       </div>
-      <div class="bookrow" id="bookTools"><button class="btn sm" id="bookCopy">复制全部</button><button class="btn sm" id="bookAnalyze">送到分析</button><button class="btn sm" id="bookNai">送到生图 ↗</button></div>
-      <h2><label for="bookMemo">备注</label></h2>
-      <textarea id="bookMemo" rows="3" placeholder="记下喜欢的光线、构图，或下次想修改的词…"></textarea>
-      <div class="bookrow"><small>保存在当前浏览器，建议定期导出备份。</small><button id="bookDelete" class="btn sm ghost danger">删除笔记</button></div>
-    </article>
-    <p id="bookStatus" role="status"></p>
-  </section>
+      <div id="bookGuess" hidden>
+        <p id="wdContext"></p>
+        <div class="wdControls">
+         <label for="bookThreshold">置信度 <output id="bookScore">0.35</output></label><input aria-label="置信度" type="range" id="bookThreshold" min="0.1" max="0.9" step="0.05" value="0.35">
+         <button id="bookTag" class="btn pri">开始 WD14 识别</button>
+        </div>
+        <small>确认后仅将预览图上传到 <a href="https://huggingface.co/spaces/deepghs/wd14_tagging_online" target="_blank" rel="noopener noreferrer">Hugging Face · deepghs ↗</a>。标签为推断结果，不能还原权重或 UC。</small>
+        <div id="tagStatus" role="status"></div>
+      </div>
+      <div id="bookText"></div>
+      <div id="manualRow" hidden><label class="f" for="bookManual">补充标签</label><textarea id="bookManual" rows="2" placeholder="手动输入，或粘贴 WD14 的结果"></textarea></div>
+      <div class="bookrow" id="bookTools"><button class="btn sm" id="bookCopy">复制全部</button><button class="btn sm" id="bookAnalyze">送到 AI 分析</button><button class="btn sm" id="bookNai">送到生图 ↗</button></div>
+      <div id="noteForm">
+       <label class="f" for="bookTitle">笔记标题</label>
+       <input type="text" id="bookTitle" placeholder="给图片起个名字" maxlength="160">
+       <label class="f" for="bookMemo">备注</label>
+       <textarea id="bookMemo" rows="2" placeholder="记下喜欢的光线、构图，或下次想修改的词…"></textarea>
+       <div class="bookrow"><small>原词、识别标签和预览图一起保存在本机。</small><button id="bookDelete" class="btn sm ghost danger">删除笔记</button></div>
+      </div>
+    </section>
+  </article>
+  <p id="bookStatus" role="status"></p>
+ </section>
 </main>
 <main id="analyzer" hidden>
 <section id="aSidebar" aria-label="提示词分析">
@@ -240,6 +384,7 @@ button.chip:hover{border-color:var(--gold);color:var(--gold)}
       <span id="dropText"></span>
       <button class="btn sm ghost" id="clearImg" hidden>移除</button>
     </div>
+    <div id="quickImage"><span>无需密钥</span><button data-extract="nai">NAI 原图提取</button><button data-extract="wd14">WD14 识别</button></div>
     <input type="file" id="fileIn" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
     <section class="aGroup">
       <div class="secthead"><h2>分析分类<small id="catCount"></small></h2>
@@ -459,7 +604,7 @@ const DEFAULTS = {
 };
 const MODES = [
   {id:'analyze', name:'分析', desc:'按规则分类分析，给出可复制的 Prompt。'},
-  {id:'extract', name:'只提取', desc:'只提取所选分类的词，不改写、不新增权重。'},
+  {id:'extract', name:'按类提取', desc:'只提取所选分类的词，不改写、不新增权重。'},
   {id:'translate', name:'只翻译', desc:'原文不变，只做分类、中英对照和简短说明，不给优化版。'},
   {id:'optimize', name:'优化', desc:'按规则整理和优化，保留已确定的角色、背景和画风。'},
   {id:'convert', name:'转换格式', desc:'把为另一个模型写的提示词转换成当前规则的格式。'}
@@ -528,7 +673,7 @@ function renderCats(){
 function renderModes(){
   $('#modeSeg').innerHTML = MODES.map(m => `<button data-mode="${m.id}" aria-pressed="${state.mode === m.id}" title="${esc(m.desc)}">${m.name}</button>`).join('');
   $('#convertRow').hidden = state.mode !== 'convert';
-  $('#runBtn').textContent = busy ? '分析中…' : {analyze:'开始分析', extract:'开始提取', translate:'开始翻译', optimize:'开始优化', convert:'开始转换'}[state.mode];
+  $('#runBtn').textContent = busy ? '分析中…' : {analyze:'开始分析', extract:'按分类提取', translate:'开始翻译', optimize:'开始优化', convert:'开始转换'}[state.mode];
 }
 $('#modeSeg').onclick = e => { const b = e.target.closest('[data-mode]'); if(!b) return; state.mode = b.dataset.mode; saveState(); renderModes(); };
 $('#catChips').onclick = e => {
@@ -567,23 +712,35 @@ $('#aClear').onclick = async () => {
   focusInput();
 };
 /* 图片 */
-let image = null; // {dataUrl, mime}
+let image = null, refFile = null;
 function renderImg(){
   $('#dropThumb').innerHTML = image ? `<img src="${image.dataUrl}" alt="参考图">` : '';
-  $('#dropText').textContent = image ? '已添加参考图' : '点击、拖入或粘贴参考图（可选）';
+  $('#dropText').textContent = image ? 'AI 分析参考图' : '添加 AI 分析参考图（可选）';
+  $('#quickImage').hidden=!image;$('#quickImage span').textContent='用此图提词';
   $('#clearImg').hidden = !image;
 }
 async function takeImage(file){
   if(!file || !file.type.startsWith('image/')) return;
+  refFile=file;
   const raw = await readFile(file);
   const big = await shrink(raw, 1568, .9);
+  if(refFile!==file)return;
   image = {dataUrl: big || raw, mime: big ? 'image/jpeg' : file.type};
   renderImg();
+}
+for(const b of document.querySelectorAll('[data-extract],#bookTabs a')){
+  b.onclick=e=>{
+    if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
+    e.preventDefault();
+    const target=b.dataset.extract||b.hash.slice(1);
+    if(refFile&&refFile!==lastPhoto)importPhoto(refFile,target);
+    else goMethod(target);
+  };
 }
 $('#drop').onclick = e => { if(e.target.id === 'clearImg') return; $('#fileIn').click(); };
 $('#drop').onkeydown = e => { if(e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')){ e.preventDefault(); $('#fileIn').click(); } };
 $('#fileIn').onchange = e => { takeImage(e.target.files[0]); e.target.value = ''; };
-$('#clearImg').onclick = e => { e.stopPropagation(); image = null; renderImg(); };
+$('#clearImg').onclick = e => { e.stopPropagation(); image = null; refFile=null; renderImg(); };
 ['dragover','dragenter'].forEach(t => $('#drop').addEventListener(t, e => { e.preventDefault(); $('#drop').classList.add('over'); }));
 ['dragleave','drop'].forEach(t => $('#drop').addEventListener(t, e => { e.preventDefault(); $('#drop').classList.remove('over'); }));
 $('#drop').addEventListener('drop', e => takeImage(e.dataTransfer.files[0]));
@@ -773,7 +930,7 @@ function apiHint(){
   if(busy) return;
   const c = api.conf[api.provider];
   $('#status').className = '';
-  $('#status').textContent = c?.model && (c.key || api.provider === 'custom') ? '' : '首次使用请在上方「分析 API」设置密钥和模型。';
+  $('#status').textContent = c?.model && (c.key || api.provider === 'custom') ? '' : 'AI 分析需设置「分析 API」。图片提词无需密钥。';
 }
 /* ============ 历史 ============ */
 let thumbTarget = null;
@@ -922,21 +1079,52 @@ renderProfileSel(); renderModes(); renderCats(); renderImg();
 apiHint();
 refreshRecents();
 /* 图文笔记。只保留原始词和可读参数，不经过生图页的预设清理。 */
-const book=$('#book'),paper=$('#paper');
+const book=$('#book');
+let method='nai',lastPhoto=null;
 function bookTab(on){
+  document.body.classList.toggle('ai',!on);
   book.hidden=!on;
   $('#analyzer').hidden=on;
   $('#openApi').hidden=on;
-  for(const a of $('#bookTabs').children){
-    if(a.hash===(on?'#notes':'#analysis'))a.setAttribute('aria-current','page');
-    else a.removeAttribute('aria-current');
-  }
   if(!on)countInput();
 }
-function bookRoute(){bookTab(location.hash!=='#analysis')}
+function setMethod(next){
+  method=next;
+  const wd=method==='wd14';
+  document.body.classList.toggle('wd',wd);
+  for(const b of document.querySelectorAll('[data-method]'))b.setAttribute('aria-pressed',b.dataset.method===method);
+  $('#dropLabel').textContent=wd?'拖入要识别的图片':'拖入 NovelAI 原图';
+  $('#uploadHint').textContent=wd?'确认后才会上传预览图到 Hugging Face。识别结果为推断标签。':'图片仅在本机读取。建议直接拖入下载的原文件，截图和复制可能丢失原词。';
+  if(entry)renderParts();
+}
+function bookRoute(){
+  const hash=location.hash;
+  bookTab(hash!=='#analysis');
+  if(hash==='#notes')openSheet('#shelf');
+  else if(hash!=='#analysis')setMethod(hash==='#wd14'?'wd14':'nai');
+  if(!book.hidden)book.scrollTop=0;
+  if(matchMedia('(max-width:860px)').matches)window.scrollTo(0,0);
+}
+function goMethod(next){
+  closeSheets();
+  if(location.hash!=='#'+next)location.hash=next;
+  bookTab(true);setMethod(next);book.scrollTop=0;
+}
 window.addEventListener('hashchange',bookRoute);
-bookRoute();
-
+for(const b of document.querySelectorAll('[data-method]'))b.onclick=()=>goMethod(b.dataset.method);
+$('#tryWD').onclick=()=>goMethod('wd14');
+$('#closePhoto').onclick=()=>changeNote(()=>showNote(null));
+$('#openNotes').onclick=$('#allNotes').onclick=()=>{openSheet('#shelf');reloadNotes().catch(storageError)};
+$('#samplePhoto').onclick=()=>changeNote(async()=>{
+  const img=new Image();img.src='./gallery.jpg';await img.decode();
+  const cv=document.createElement('canvas');
+  cv.width=Math.round(img.naturalWidth/3);cv.height=Math.round(img.naturalHeight/2);
+  cv.getContext('2d').drawImage(img,-cv.width,0);
+  const [name,base,chars]=gallery[1];
+  const original={base,characters:chars.map(prompt=>({prompt,negative:''})),negative:'',params:['内置示例'],example:true};
+  showNote({id:uid(),title:name+' · 示例',memo:'',manual:'',guess:'',original,params:original.params,
+    thumb:picture(cv,160),preview:picture(cv,1600)},true);
+});
 const utf8=new TextDecoder();
 async function unpack(bytes,format,limit=2*1024*1024){
   const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream(format));
@@ -1096,19 +1284,22 @@ async function records(mode,run){
 let notes=[],entry=null,dirty=false,loading=false,tagJob=null;
 const report=msg=>{$('#bookStatus').textContent=msg;if(msg)toast(msg)};
 const storageError=()=>report('无法读写笔记，请检查浏览器存储权限及剩余空间。');
-function parts(x){
-  if(!x.original)return [['WD14 识别标签',x.guess],['手动标签',x.manual]].filter(a=>a[1]);
+function parts(x,view=method){
+  if(view==='wd14')return [['WD14 识别标签',x.guess],['手动标签',x.manual]].filter(a=>a[1]);
   const p=x.original;
-  return [['正向提示词',p.base],['负面提示词 · UC',p.negative],...p.characters.flatMap((ch,i)=>[
+  if(!p)return [];
+  return [[p.description?'图片描述':'正向提示词',p.base],['负面提示词 · UC',p.negative],...p.characters.flatMap((ch,i)=>[
     ['角色 '+(i+1)+' · 正向提示词',ch.prompt],['角色 '+(i+1)+' · UC',ch.negative]
   ])].filter(a=>a[1]);
 }
-const combined=x=>parts(x).map(([k,v])=>k+'\n'+v).join('\n\n');
-const source=x=>x.original?(x.original.description?'图片描述':'原图元数据'):x.guess?'WD14 推断':x.manual?'手动标签':'仅图片';
+const combined=(x,view)=>parts(x,view).map(([k,v])=>k+'\n'+v).join('\n\n');
+const source=x=>[x.original?(x.original.example?'示例':x.original.description?'图片描述':'原图元数据'):'',x.guess?'WD14':x.manual?'手动标签':''].filter(Boolean).join(' + ')||'仅图片';
 function shelf(){
   const query=$('#bookSearch').value.trim().toLowerCase();
   $('#bookCount').textContent=notes.length;
-  const found=notes.filter(x=>!query||[x.title,x.memo,combined(x),...x.params].join('\n').toLowerCase().includes(query));
+  const found=notes.filter(x=>!query||[x.title,x.memo,combined(x,'nai'),combined(x,'wd14'),...x.params].join('\n').toLowerCase().includes(query));
+  $('#recentNotes').hidden=!notes.length;
+  $('#recentGrid').innerHTML=notes.slice(0,6).map(x=>`<button data-note="${esc(x.id)}"><img src="${x.thumb}" alt=""><b>${esc(x.title)}</b></button>`).join('');
   $('#bookList').innerHTML=found.map(x=>`<button data-note="${esc(x.id)}" ${entry?.id===x.id?'aria-current="true"':''}>
     <img src="${x.thumb}" alt=""><span><b>${esc(x.title)}</b><time>${source(x)} · ${new Date(x.ts).toLocaleDateString()}</time></span></button>`).join('')||
     '<p>'+(query?'没有匹配的笔记':'保存后，图片和标题会出现在这里。')+'</p>';
@@ -1119,28 +1310,36 @@ async function reloadNotes(){
 }
 function markDirty(value=true){
   dirty=value;
-  $('#bookSave').disabled=!dirty;
+  $('#bookSave').disabled=!dirty||!!tagJob;
   $('#bookSave').textContent=!dirty?'已保存':notes.some(x=>x.id===entry?.id)?'保存修改':'保存笔记';
 }
 function renderParts(){
-  $('#bookSource').textContent=source(entry);
-  $('#bookText').innerHTML=parts(entry).map(([title,text],i)=>`<section><div class="bookrow"><h2>${esc(title)}</h2><button class="btn sm ghost" data-part="${i}">复制</button></div><pre>${esc(text)}</pre></section>`).join('');
-  $('#bookTools').hidden=!parts(entry).length;
+  const wd=method==='wd14',p=entry.original;
+  const list=parts(entry,method);
+  $('#bookSource').textContent=wd?(entry.guess?'WD14 识别结果':'WD14 识别'):
+    (!p?'未读到元数据':p.example?'内置示例 · 提示词':p.description?'仅提取到图片描述':'已提取原提示词');
+  $('#missing').hidden=wd||!!p;
+  $('#bookGuess').hidden=$('#manualRow').hidden=!wd;
+  $('#wdContext').textContent=p?'已保留这张图的'+(p.example?'示例词':'原词')+'。识别标签会单独保存。':'未读到原提示词，可根据画面识别标签。';
+  $('#bookText').innerHTML=list.map(([title,text],i)=>`<section><div class="bookrow"><h2>${esc(title)}</h2><button class="btn sm ghost" data-part="${i}">复制</button></div><pre>${esc(text)}</pre></section>`).join('');
+  $('#bookTools').hidden=!list.length;
+  $('#tryWD').textContent=entry.guess?'查看 WD14 结果 →':'用 WD14 识别这张图 →';
 }
-function showNote(x,fresh=false){
-  entry=x;report('');shelf();
+function showNote(x,fresh=false,file=null){
+  entry=x;lastPhoto=file;report('');shelf();
+  book.classList.toggle('hasImage',!!x);
   $('#bookEmpty').hidden=!!x;$('#bookPage').hidden=!x;
   markDirty(fresh);
   if(!x){$('#bookPreview').removeAttribute('src');return}
   $('#bookTitle').value=x.title;$('#bookMemo').value=x.memo;$('#bookManual').value=x.manual;
+  $('#imageName').textContent=file?.name||x.title;
   $('#bookPreview').src=x.preview;
   $('#bookParams').innerHTML=x.params.map(v=>'<span>'+esc(v)+'</span>').join('');
-  $('#bookGuess').hidden=!!x.original;
   $('#tagStatus').textContent='';
   $('#bookDelete').hidden=fresh;
   renderParts();
-  paper.scrollTop=0;
-  if(matchMedia('(max-width:860px)').matches)paper.scrollIntoView();
+  book.scrollTop=0;
+  if(matchMedia('(max-width:860px)').matches)window.scrollTo(0,0);
 }
 function lockBook(flag){
   loading=flag;
@@ -1148,12 +1347,12 @@ function lockBook(flag){
   $('#shelf').inert=flag;
 }
 async function changeNote(load){
-  if(loading||tagJob)return toast('请先完成当前操作');
+  if(loading||tagJob||$('#dlg').classList.contains('open'))return toast('请先完成当前操作');
   if(dirty&&!await ask('放弃这条笔记未保存的修改？'))return;
   lockBook(true);
   try{await load()}catch(e){report(e.message||'无法打开图片')}finally{lockBook(false)}
 }
-function importPhoto(file){
+function importPhoto(file,target=method){
   if(!file)return;
   if(file.size>32*1024*1024||!/^image\/(png|webp|jpeg)$/.test(file.type))return report('请选择 32 MB 以内的 PNG、WebP 或 JPG。');
   changeNote(async()=>{
@@ -1162,9 +1361,10 @@ function importPhoto(file){
     try{
       const original=await originalPrompts(file);
       const params=[bmp.width+' × '+bmp.height,...(original?.params||[])];
+      goMethod(target);
       showNote({id:uid(),title:file.name.replace(/\.[^.]+$/,'').slice(0,160),memo:'',manual:'',guess:'',
-        original,params,thumb:picture(bmp,160),preview:picture(bmp,1600)},true);
-      toast(original?'已提取图片中的文字':'未找到原词，可选 WD14 识别');
+        original,params,thumb:picture(bmp,160),preview:picture(bmp,1600)},true,file);
+      toast(target==='wd14'?'图片已就绪，点击「开始 WD14 识别」':original?'已提取图片中的文字':'未找到原词，可切换到 WD14');
     }finally{bmp.close()}
   });
 }
@@ -1174,13 +1374,16 @@ book.ondragover=e=>{e.preventDefault();book.classList.add('over')};
 book.ondragleave=()=>book.classList.remove('over');
 book.ondrop=e=>{e.preventDefault();book.classList.remove('over');importPhoto(e.dataTransfer.files[0])};
 $('#bookSearch').oninput=shelf;
-$('#bookList').onclick=e=>{
+$('#bookList').onclick=$('#recentGrid').onclick=e=>{
   const id=e.target.closest('[data-note]')?.dataset.note;
-  if(!id||id===entry?.id)return;
+  if(!id)return;
+  if(id===entry?.id){goMethod(method);return}
   changeNote(async()=>{
     const preview=await records('readonly',(_,pics)=>pics.get(id));
     if(!preview){await reloadNotes();throw Error('这条笔记已不存在')}
-    showNote({...notes.find(x=>x.id===id),preview});
+    const x=notes.find(n=>n.id===id);
+    goMethod(x.original?'nai':'wd14');
+    showNote({...x,preview});
   });
 };
 for(const [id,key] of [['bookMemo','memo'],['bookTitle','title'],['bookManual','manual']]){
@@ -1193,7 +1396,7 @@ $('#bookSave').onclick=async()=>{
     const {preview,...x}=entry;
     x.title=x.title.trim()||'未命名图片';x.ts=Date.now();x.version=uid();
     await records('readwrite',(s,pics)=>{s.put(x,x.id);pics.put(preview,x.id)});
-    await reloadNotes();entry.title=x.title;$('#bookTitle').value=x.title;$('#bookDelete').hidden=false;
+    await reloadNotes();entry.title=x.title;$('#imageName').textContent=x.title;$('#bookTitle').value=x.title;$('#bookDelete').hidden=false;
     markDirty(false);report('');toast('笔记已保存');
   }catch{storageError()}finally{lockBook(false)}
 };
@@ -1210,12 +1413,12 @@ $('#bookCopy').onclick=()=>copy(combined(entry));
 $('#bookAnalyze').onclick=async()=>{
   if(busy)return toast('请先等待分析完成');
   if((analysisInput.value||image)&&!await ask('用这条笔记的文字替换分析输入并移除旧参考图？'))return;
-  image=null;renderImg();
+  image=null;refFile=null;renderImg();
   analysisInput.value=combined(entry);
   location.hash='analysis';bookTab(false);focusInput();
 };
 $('#bookNai').onclick=()=>{
-  const p=entry.original;
+  const p=method==='nai'?entry.original:null;
   const prompts=p?{base:p.base,negative:p.negative,characters:p.characters}:{base:[entry.guess,entry.manual].filter(Boolean).join(', ')};
   toStudio({kind:'nai',prompts});
 };
@@ -1223,12 +1426,13 @@ $('#bookNai').onclick=()=>{
 $('#bookThreshold').oninput=e=>$('#bookScore').textContent=e.target.value;
 $('#bookTag').onclick=async()=>{
   if(tagJob){tagJob.abort();return}
-  if(!entry||entry.original||loading)return;
+  if(!entry||method!=='wd14'||loading)return;
   const x=entry,btn=$('#bookTag'),status=$('#tagStatus');
   if(!await ask('将当前预览图上传至 Hugging Face 的 deepghs WD14 服务？标题、备注和原始文件不会发送。'+(x.guess?'成功后将更新识别结果。':'')))return;
   if(x!==entry||loading)return;
   const job=tagJob=new AbortController();
   const timer=setTimeout(()=>job.abort('timeout'),90000);
+  $('#bookThreshold').disabled=true;$('#bookSave').disabled=true;$('#bookDelete').disabled=true;
   btn.textContent='停止等待';status.textContent='正在等待 WD14 识别…';
   try{
     const response=await fetch('https://deepghs-wd14-tagging-online.hf.space/api/predict',{
@@ -1239,15 +1443,15 @@ $('#bookTag').onclick=async()=>{
     const result=(await response.json()).data?.[1];
     if(typeof result!=='string')throw Error();
     if(!result.trim()){status.textContent='未识别到标签，可降低置信度重试。';return}
-    x.guess=result;markDirty();renderParts();
+    x.guess=result;markDirty();renderParts();if(method!=='wd14'||book.hidden)toast('WD14 识别完成，结果已保留');
     status.textContent='识别完成，保存后可在其他设备导入。';
   }catch{
     status.textContent=job.signal.aborted&&job.signal.reason!=='timeout'?'已停止等待。':'WD14 暂时不可用。可稍后重试，或打开上方链接手动识别并粘贴结果。';
-  }finally{clearTimeout(timer);tagJob=null;btn.textContent='上传预览图并识别'}
+  }finally{clearTimeout(timer);tagJob=null;$('#bookThreshold').disabled=false;$('#bookDelete').disabled=false;markDirty(dirty);btn.textContent='开始 WD14 识别'}
 };
 const backupType='pa.pictureNotes.v1';
 $('#bookExport').onclick=async()=>{
-  if(dirty)return toast('请先保存当前笔记，再导出备份。');
+  if(dirty&&!await ask('当前修改尚未保存，仍要只导出已保存的笔记吗？'))return;
   lockBook(true);
   try{
     const items=[];
@@ -1269,7 +1473,7 @@ function verifiedNote(x){
   function pic(v){if(!/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(str(v)))throw Error();return v}
   const o=x.original;
   const original=o?{base:str(o.base),negative:str(o.negative),characters:o.characters.map(c=>({
-    prompt:str(c.prompt),negative:str(c.negative)})),params:o.params.map(str),description:!!o.description}:null;
+    prompt:str(c.prompt),negative:str(c.negative)})),params:o.params.map(str),description:!!o.description,example:!!o.example}:null;
   if(!Number.isSafeInteger(x.ts)||!x.id||!x.version)throw Error();
   return {id:str(x.id),version:str(x.version),ts:x.ts,title:str(x.title),memo:str(x.memo),
     guess:str(x.guess),manual:str(x.manual),params:x.params.map(str),original,thumb:pic(x.thumb),preview:pic(x.preview)};
@@ -1305,6 +1509,7 @@ $('#bookJSON').onchange=async e=>{
     $('#bookSearch').value='';await reloadNotes();report('');toast(summary);
   }catch{storageError()}finally{lockBook(false)}
 };
+bookRoute();
 reloadNotes().catch(storageError);
 }
 </script>
