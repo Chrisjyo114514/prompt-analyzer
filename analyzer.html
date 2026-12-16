@@ -273,6 +273,81 @@ kbd{border:1px solid #444863;background:#282b45;border-radius:4px;padding:1px 5p
 }
 @media(prefers-reduced-motion:reduce){.fan i{transition:none}}
 
+/* 批量导入和 AI 分析入口 */
+#extractHeader #goAI,#bookAnalyze{background:#c9c5ff;color:#191832;border:1px solid #dad8ff;border-radius:8px;padding:8px 16px;font-weight:700}
+#extractHeader #goAI:hover,#bookAnalyze:hover{background:#e1dfff;color:#101122}
+#goAI svg{width:19px;height:19px;fill:currentColor}
+#bookAnalyze{padding:5px 10px}
+#photoDrop{cursor:pointer}
+#pickRow{display:flex;gap:12px;margin:23px 0 12px}
+#pickRow .pick{margin:0;border:1px solid transparent;min-width:155px}
+#pickRow #pickBatch{background:#2a2e48;border-color:#5b6081;color:var(--ink)}
+#pickRow #pickBatch:hover{border-color:var(--accent);background:#343954}
+#photoDrop #batchHint{color:#d5d7eb;margin-bottom:4px;text-align:center}
+#batchPanel,#resumeBatch{background:#1a1d33;border:1px solid #393e5b;border-radius:13px;padding:20px;margin-bottom:18px}
+#resumeBatch{width:100%;padding:12px 16px;font-size:14px;color:var(--gold)}
+#resumeBatch:hover{border-color:var(--gold)}
+#book.batchOpen :is(#bookEmpty,#bookPage,#lead,#methods){display:none}
+#book.batchOpen #paper{max-width:1120px}
+#book.batchOpen.over #batchPanel{outline:2px dashed var(--gold)}
+#batchPanel h1{font-size:21px;margin:0}
+#batchPanel h2{font-size:17px}
+#batchBar{width:100%;display:block;accent-color:#94e3c5;height:10px;margin:12px 0}
+#batchActivity{font-size:14px;color:var(--ink);margin:18px 0 0}
+#batchStats{display:flex;gap:8px 20px;flex-wrap:wrap;font-size:14px;color:#bfc2db}
+#batchStats b{font-size:16px;color:#f6f6fc;margin-left:5px}
+#batchStats span:first-child b{color:#99eacb}
+#batchStats span:nth-child(2) b{color:#c7bfff}
+#batchPanel :is(details,#pendingArea){border-top:1px solid var(--edge);padding-top:16px;margin-top:18px}
+#batchPanel summary{cursor:pointer;color:#daddf6;font-size:14px}
+#batchPanel p{margin:8px 0}
+#batchPanel #batchAlerts,#batchPanel .problem{color:var(--warn)}
+#batchPanel .bookrow{justify-content:flex-start}
+#batchPanel .bookrow>:is(h1,h2){margin-right:auto}
+#batchPanel input[type=checkbox]{width:18px;height:18px;accent-color:#bbb6ff;flex:none}
+#batchPanel label{display:flex;align-items:center;gap:6px;font-size:14px;cursor:pointer}
+#batchGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(138px,1fr));gap:12px;margin:14px 0}
+#batchGrid label{position:relative;align-items:stretch;flex-direction:column;background:var(--bg);border:2px solid transparent;border-radius:9px;padding:5px}
+#batchGrid label:has(:checked){border-color:#beb6ff;background:#353351}
+#batchGrid label:hover{border-color:#787eac}
+#batchGrid img{width:100%;aspect-ratio:1;object-fit:contain;border-radius:5px;background:#101121}
+#batchGrid input{position:absolute;top:7px;left:7px;box-shadow:0 0 0 2px #141629;border-radius:4px}
+#batchGrid span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 4px;font-size:13px}
+#batchPanel .batchFoot{position:sticky;bottom:0;z-index:2;padding:12px 0;justify-content:space-between;background:#1a1d33;border-top:1px solid var(--line)}
+#tagSelected{background:#c9c5ff;color:#191832;font-weight:700}
+#batchSavedList{display:grid;grid-template-columns:repeat(auto-fill,minmax(205px,1fr));gap:6px;margin-top:12px}
+#batchSavedList button{display:flex;align-items:center;gap:10px;padding:7px;border:0;border-radius:7px;background:var(--ctrl);text-align:left}
+#batchSavedList button:hover{background:#353852}
+#batchSavedList img{width:38px;height:44px;object-fit:cover;border-radius:3px}
+#batchSavedList b{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:13px}
+#batchSavedList span{flex:1}
+#batchPanel #batchEnd{margin-top:20px;justify-content:flex-end}
+@media(max-width:660px){
+ #extractHeader{gap:9px}
+ #extractHeader #goAI{padding:6px 8px}
+ #goAI svg{width:15px;height:15px}
+ #pickRow{gap:8px;width:100%;max-width:320px}
+ #pickRow .pick{min-width:0;flex:1;gap:6px;padding:11px 4px;font-size:14px}
+ #batchPanel{padding:13px}
+ #batchPanel h1{font-size:18px}
+ #batchStats{gap:6px 12px}
+ #batchGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ #batchPanel .batchFoot{position:static}
+ #tagSelected{width:100%}
+}
+@media(max-width:360px){#goAI svg{display:none}#extractHeader{gap:6px;padding:0 8px}}
+
+#batchGrid label,#batchSavedList button,#batchSavedList span{min-width:0}
+#batchPanel .problem{font-size:12px}
+#batchPanel #batchActivity{color:#eeeefa}
+#batchPanel #batchAlerts{color:#ffa6a6}
+#batchThreshold{accent-color:#bbb6ff;width:125px}
+#batchGrid label:focus-within{outline:2px solid var(--gold)}
+#batchErrors div,#batchSkipped div{white-space:pre-line;font-size:13px;margin-top:8px}
+#batchErrors div{color:#ffb7b7}
+#resumeBatch{gap:4px}
+@media(max-width:860px){body.ai #extractHeader #goAI{display:none}}
+
 </style>
 </head>
 <body>
@@ -282,7 +357,7 @@ kbd{border:1px solid #444863;background:#282b45;border-radius:4px;padding:1px 5p
     <a href="#nai">NAI 原图提取</a><a href="#wd14">WD14 识别</a>
   </nav>
   <button id="openNotes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h13v18H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm-2 15q0-1 2-1h13M9 8h6"/></svg>图片笔记<span id="bookCount">0</span></button>
-  <a href="#analysis" id="goAI">AI 分析</a>
+  <a href="#analysis" id="goAI"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 2Q11 11 20 12Q11 13 10 23Q9 13 0 12Q9 11 10 2M19 0Q19 5 24 5Q19 5 19 10Q19 5 14 5Q19 5 19 0"/></svg>AI 分析</a>
   <button class="btn" id="openApi" hidden>分析 API</button>
   <a class="peer" href="./index.html#roll" target="_blank" id="peerPage" title="打开 Roll 和生图工作台">工作台<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 12 12 4M4 4h8v8"/></svg></a>
 </header>
@@ -295,7 +370,8 @@ kbd{border:1px solid #444863;background:#282b45;border-radius:4px;padding:1px 5p
   <input hidden type="file" id="bookJSON" accept=".json">
 </aside>
 <main id="book">
- <input type="file" hidden id="bookPhoto" accept="image/png,image/webp,image/jpeg">
+ <input type="file" hidden id="bookPhoto" multiple accept="image/png,image/webp,image/jpeg">
+ <input type="file" hidden id="batchInput" multiple accept="image/png,image/webp,image/jpeg">
  <section id="paper">
   <div id="lead"><h1>从图片提取提示词</h1><span>无需 API Key</span></div>
   <div id="methods" role="group" aria-label="选择提取方式">
@@ -308,14 +384,44 @@ kbd{border:1px solid #444863;background:#282b45;border-radius:4px;padding:1px 5p
       <span><b>WD14 识别</b><small>根据画面推断标签，适合截图和压缩图</small></span>
     </button>
   </div>
+  <button id="resumeBatch" class="bookrow" hidden><span id="batchShort"></span><b>返回批量列表 →</b></button>
+  <section id="batchPanel" hidden aria-label="批量导入">
+    <div class="bookrow"><h1>批量导入</h1><button id="batchMore" class="btn sm">＋ 继续添加</button><button class="btn sm danger" id="batchStop" hidden>停止处理</button><button id="batchMin" class="btn sm ghost">收起</button></div>
+    <p id="batchActivity" role="status"></p>
+    <progress id="batchBar" max="1" value="0" aria-label="批量处理进度"></progress>
+    <div id="batchStats"></div>
+    <p id="batchAlerts" role="alert"></p>
+    <section id="pendingArea" hidden>
+      <div class="bookrow"><h2>未读到原提示词</h2><label><input type="checkbox" id="selectAllWD">全选</label></div>
+      <p>勾选需要 WD14 识别的图片。待识别图片仅留在本页，刷新后会移除。</p>
+      <div id="batchGrid"></div>
+      <div class="bookrow batchFoot">
+        <label>置信度 <output id="batchLevel">0.35</output><input type="range" id="batchThreshold" min="0.1" max="0.9" value="0.35" step="0.05"></label>
+        <button id="tagSelected" class="btn" disabled>WD14 识别并保存（0）</button>
+      </div>
+      <small>确认后才会把所选预览图发送给 Hugging Face · deepghs，成功后自动保存为笔记。</small>
+    </section>
+    <details id="batchErrors" hidden open><summary></summary><div></div></details>
+    <details id="batchSaved" hidden><summary></summary><div id="batchSavedList"></div></details>
+    <details id="batchSkipped" hidden><summary></summary><div></div></details>
+    <div class="bookrow" id="batchEnd">
+      <button class="btn sm" id="viewBatchNotes">查看图片笔记</button>
+      <button class="btn sm" id="batchFinish">结束本批</button>
+    </div>
+  </section>
+
   <div id="bookEmpty">
-    <button id="photoDrop">
+    <div id="photoDrop">
       <span class="fan" aria-hidden="true"><i></i><i></i><i></i></span>
       <strong id="dropLabel">拖入 NovelAI 原图</strong>
       <span class="keyHint">也可以按 <kbd>Ctrl</kbd> + <kbd>V</kbd> 粘贴图片</span>
-      <span class="pick"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>选择图片</span>
+      <div id="pickRow">
+        <button class="pick" id="pickPhoto"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>选择图片</button>
+        <button class="pick" id="pickBatch"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3" width="14" height="14" rx="2"/><path d="M3 7v12q0 2 2 2h12M7 14l4-4 4 4 2-2 4 4"/><circle cx="16" cy="7" r="1"/></svg>批量导入</button>
+      </div>
+      <small id="batchHint">多选或拖入多张图片，自动提取原词并存入笔记</small>
       <small>PNG · WebP · JPG　单张不超过 32 MB</small>
-    </button>
+    </div>
     <div id="tipRow"><span id="uploadHint"></span><button id="samplePhoto">试用示例 →</button></div>
     <section id="recentNotes" hidden><div class="bookrow"><h2>最近的笔记</h2><button id="allNotes">查看全部 →</button></div><div id="recentGrid"></div></section>
   </div>
@@ -746,9 +852,10 @@ $('#clearImg').onclick = e => { e.stopPropagation(); image = null; refFile=null;
 $('#drop').addEventListener('drop', e => takeImage(e.dataTransfer.files[0]));
 document.addEventListener('paste', e => {
   if(document.querySelector('.sheet.open,.dlg.open,dialog[open]')) return;
-  const f = [...(e.clipboardData?.files || [])].find(f => f.type.startsWith('image/'));
+  const files = [...(e.clipboardData?.files || [])].filter(f => f.type.startsWith('image/'));
+  const f=files[0];
   if(!f) return;
-  if(!book.hidden){e.preventDefault();importPhoto(f);return}
+  if(!book.hidden){e.preventDefault();importPhotos(files);return}
   takeImage(f);toast('已粘贴图片');
 });
 /* ============ 构建请求 ============ */
@@ -1106,6 +1213,7 @@ function bookRoute(){
   if(matchMedia('(max-width:860px)').matches)window.scrollTo(0,0);
 }
 function goMethod(next){
+  if(!batchJob)expandBatch(false);
   closeSheets();
   if(location.hash!=='#'+next)location.hash=next;
   bookTab(true);setMethod(next);book.scrollTop=0;
@@ -1222,8 +1330,8 @@ async function alphaText(file){
   }finally{ bmp.close(); }
 }
 
-async function originalPrompts(file){
-  const bytes=new Uint8Array(await file.arrayBuffer());
+async function originalPrompts(file,bytes){
+  bytes??=new Uint8Array(await file.arrayBuffer());
   const png=bytes[0]===137&&utf8.decode(bytes.subarray(1,4))==='PNG';
   const webp=utf8.decode(bytes.subarray(8,12))==='WEBP';
   if(!png&&!webp)return null;
@@ -1352,29 +1460,41 @@ async function changeNote(load){
   lockBook(true);
   try{await load()}catch(e){report(e.message||'无法打开图片')}finally{lockBook(false)}
 }
+const validPhoto=file=>file.size<=32*1024*1024&&/^image\/(png|webp|jpeg)$/.test(file.type);
+async function readPhoto(file,bytes){
+  const bmp=await createImageBitmap(file).catch(()=>{throw Error('无法解码图片，请换一张原图。')});
+  try{
+    const original=await originalPrompts(file,bytes);
+    const params=[bmp.width+' × '+bmp.height,...(original?.params||[])];
+    return {id:uid(),title:file.name.replace(/\.[^.]+$/,'').slice(0,160)||'未命名图片',memo:'',manual:'',guess:'',
+      original,params,thumb:picture(bmp,160),preview:picture(bmp,1600)};
+  }finally{bmp.close()}
+}
 function importPhoto(file,target=method){
   if(!file)return;
-  if(file.size>32*1024*1024||!/^image\/(png|webp|jpeg)$/.test(file.type))return report('请选择 32 MB 以内的 PNG、WebP 或 JPG。');
+  if(!validPhoto(file))return report('请选择 32 MB 以内的 PNG、WebP 或 JPG。');
   changeNote(async()=>{
     report('');toast('正在读取图片…');
-    const bmp=await createImageBitmap(file).catch(()=>{throw Error('无法解码图片，请换一张原图。')});
-    try{
-      const original=await originalPrompts(file);
-      const params=[bmp.width+' × '+bmp.height,...(original?.params||[])];
-      goMethod(target);
-      showNote({id:uid(),title:file.name.replace(/\.[^.]+$/,'').slice(0,160),memo:'',manual:'',guess:'',
-        original,params,thumb:picture(bmp,160),preview:picture(bmp,1600)},true,file);
-      toast(target==='wd14'?'图片已就绪，点击「开始 WD14 识别」':original?'已提取图片中的文字':'未找到原词，可切换到 WD14');
-    }finally{bmp.close()}
+    const x=await readPhoto(file);
+    goMethod(target);
+    showNote(x,true,file);
+    toast(target==='wd14'?'图片已就绪，点击「开始 WD14 识别」':x.original?'已提取图片中的文字':'未找到原词，可切换到 WD14');
   });
 }
-$('#addPhoto').onclick=$('#photoDrop').onclick=()=>$('#bookPhoto').click();
-$('#bookPhoto').onchange=e=>{importPhoto(e.target.files[0]);e.target.value=''};
+function importPhotos(files,batch=false){
+  const list=Array.from(files);
+  if(!list.length)return;
+  if(batch||list.length>1||!$('#batchPanel').hidden)runBatch(list);
+  else importPhoto(list[0]);
+}
+$('#addPhoto').onclick=()=>$('#bookPhoto').click();
+$('#photoDrop').onclick=e=>$(e.target.closest('#pickBatch')?'#batchInput':'#bookPhoto').click();
+$('#batchInput').onchange=$('#bookPhoto').onchange=e=>{importPhotos(e.target.files,e.target.id==='batchInput');e.target.value=''};
 book.ondragover=e=>{e.preventDefault();book.classList.add('over')};
 book.ondragleave=()=>book.classList.remove('over');
-book.ondrop=e=>{e.preventDefault();book.classList.remove('over');importPhoto(e.dataTransfer.files[0])};
+book.ondrop=e=>{e.preventDefault();book.classList.remove('over');importPhotos(e.dataTransfer.files)};
 $('#bookSearch').oninput=shelf;
-$('#bookList').onclick=$('#recentGrid').onclick=e=>{
+$('#batchSavedList').onclick=$('#bookList').onclick=$('#recentGrid').onclick=e=>{
   const id=e.target.closest('[data-note]')?.dataset.note;
   if(!id)return;
   if(id===entry?.id){goMethod(method);return}
@@ -1389,7 +1509,7 @@ $('#bookList').onclick=$('#recentGrid').onclick=e=>{
 for(const [id,key] of [['bookMemo','memo'],['bookTitle','title'],['bookManual','manual']]){
   $('#'+id).oninput=e=>{entry[key]=e.target.value;markDirty();if(key==='manual')renderParts()};
 }
-window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});
+window.addEventListener('beforeunload',e=>{if(dirty||batchJob||pending.length){e.preventDefault();e.returnValue=''}});
 $('#bookSave').onclick=async()=>{
   lockBook(true);
   try{
@@ -1423,6 +1543,165 @@ $('#bookNai').onclick=()=>{
   toStudio({kind:'nai',prompts});
 };
 // WD14 仅提交重新编码的预览图。保留原始识别结果和用户补充两份文字。
+async function requestWD(preview,threshold,signal){
+  const response=await fetch('https://deepghs-wd14-tagging-online.hf.space/api/predict',{
+    method:'POST',credentials:'omit',referrerPolicy:'no-referrer',signal,headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({fn_index:0,data:[preview,'wd14-vit',threshold,true,false,false,true]})
+  });
+  if(!response.ok)throw Error();
+  const result=(await response.json()).data?.[1];
+  if(typeof result!=='string')throw Error();
+  return result;
+}
+// 批量导入只在内存里保留待选文件。逐张解码，图片和笔记一起提交。
+const pending=[],saved=[],skipped=[],failed=[];
+let batchJob=null;
+const batchSize=()=>pending.length+saved.length+skipped.length+failed.length;
+function expandBatch(on){
+  book.classList.toggle('batchOpen',on);
+  $('#batchPanel').hidden=!on;
+  $('#resumeBatch').hidden=on||!batchSize();
+  book.scrollTop=0;
+  if(!book.hidden&&matchMedia('(max-width:860px)').matches)window.scrollTo(0,0);
+}
+function batchStats(){
+  const counts=[['已保存',saved.length],['待选择',pending.length],['重复跳过',skipped.length],['失败',failed.length]];
+  $('#batchStats').innerHTML=counts.map(([label,n])=>'<span>'+label+'<b>'+n+'</b></span>').join('');
+  $('#batchShort').textContent='已保存 '+saved.length+' · 待选择 '+pending.length;
+}
+function updateChecks(){
+  const n=pending.filter(x=>x.selected).length;
+  $('#selectAllWD').checked=n>0&&n===pending.length;
+  $('#selectAllWD').indeterminate=n>0&&n<pending.length;
+  $('#tagSelected').textContent='WD14 识别并保存（'+n+'）';
+  $('#tagSelected').disabled=!!batchJob||!n;
+}
+function batchList(){
+  $('#pendingArea').hidden=!pending.length;
+  $('#batchGrid').innerHTML=pending.map((x,i)=>'<label><input type="checkbox" data-index="'+i+'" '+(x.selected?'checked':'')+'>'+
+    '<img loading="lazy" src="'+x.thumb+'" alt=""><span title="'+esc(x.name)+'">'+esc(x.name)+'</span>'+
+    (x.problem?'<small class="problem">'+esc(x.problem)+'</small>':'')+'</label>').join('');
+  updateChecks();
+  for(const [sel,title,list] of [['#batchErrors','处理失败',failed],['#batchSaved','已保存的图片笔记',saved],['#batchSkipped','重复图片',skipped]]){
+    $(sel).hidden=!list.length;
+    $(sel+' summary').textContent=title+'（'+list.length+'）';
+    if(list!==saved)$(sel+' div').textContent=list.join('\n');
+  }
+  $('#batchSavedList').innerHTML=saved.map(x=>'<button data-note="'+esc(x.id)+'"><img loading="lazy" src="'+x.thumb+'" alt=""><span><b>'+
+    esc(x.title)+'</b><small>'+x.source+'</small></span></button>').join('');
+  batchStats();
+}
+$('#batchGrid').onchange=e=>{
+  pending[Number(e.target.dataset.index)].selected=e.target.checked;
+  updateChecks();
+};
+$('#selectAllWD').onchange=e=>{
+  for(const row of pending)row.selected=e.target.checked;
+  for(const el of document.querySelectorAll('#batchGrid input'))el.checked=e.target.checked;
+  updateChecks();
+};
+$('#batchThreshold').oninput=e=>$('#batchLevel').textContent=e.target.value;
+$('#batchMore').onclick=()=>$('#batchInput').click();
+$('#batchMin').onclick=()=>expandBatch(false);
+$('#resumeBatch').onclick=()=>expandBatch(true);
+$('#viewBatchNotes').onclick=()=>$('#openNotes').click();
+$('#batchFinish').onclick=async()=>{
+  if(pending.length&&!await ask('结束后将移除 '+pending.length+' 张待选图片。已保存的笔记会保留，确认结束？'))return;
+  saved.length=pending.length=failed.length=skipped.length=0;
+  batchList();expandBatch(false);
+};
+$('#batchStop').onclick=()=>{
+  if(!batchJob)return;
+  batchJob.stopped=true;
+  batchJob.controller?.abort();
+  $('#batchStop').disabled=true;
+  $('#batchActivity').textContent='正在停止…';
+};
+function batchBusy(flag){
+  lockBook(flag);
+  for(const id of ['batchMin','batchFinish','batchMore','openNotes','viewBatchNotes'])$('#'+id).disabled=flag;
+  $('#batchStop').hidden=!flag;
+  $('#batchStop').disabled=false;
+  for(const id of ['pendingArea','batchSaved','batchSkipped','batchErrors'])$('#'+id).hidden=flag;
+}
+async function saveBatchNote(id,{preview,...note}){
+  note.id=id;note.ts=Date.now();note.version=uid();
+  try{
+    await records('readwrite',(s,pics)=>{s.add(note,id);pics.add(preview,id)});
+  }catch(e){
+    if(e.name==='ConstraintError'){skipped.push(note.title);return}
+    throw Error('笔记保存失败，请检查浏览器存储权限和可用空间。');
+  }
+  saved.push({id,title:note.title,thumb:note.thumb,source:source(note)});
+}
+async function scanFile(file,known){
+  if(!validPhoto(file))throw Error('仅支持 32 MB 以内的 PNG、WebP 或 JPG');
+  const bytes=new Uint8Array(await file.arrayBuffer());
+  // 用文件内容去重，同名的不同图片可分别保存。
+  const digest=crypto.subtle&&await crypto.subtle.digest('SHA-256',bytes);
+  const id=digest?'batch-'+Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join(''):uid();
+  if(known.has(id)){skipped.push(file.name);return}
+  const x=await readPhoto(file,bytes);
+  if(x.original&&(!x.original.description||/novelai/i.test(x.original.params.join(' '))))await saveBatchNote(id,x);
+  else pending.push({id,file,name:file.name,thumb:x.thumb,selected:false,problem:''});
+  known.add(id);
+}
+async function tagPending(row,threshold,job){
+  const x=await readPhoto(row.file);
+  if(job.stopped)return;
+  const controller=job.controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),90000);
+  try{
+    x.guess=await requestWD(x.preview,threshold,controller.signal);
+  }catch{
+    if(job.stopped)return;
+    throw Error('识别失败，请重试');
+  }finally{clearTimeout(timer);job.controller=null}
+  if(!x.guess.trim())throw Error('无标签，试试降低置信度');
+  await saveBatchNote(row.id,x);
+  pending.splice(pending.indexOf(row),1);
+}
+async function runBatch(items,threshold=null){
+  if(loading||tagJob||batchJob||$('#dlg').classList.contains('open'))return toast('请先完成当前操作');
+  const wd=threshold!==null,job=batchJob={stopped:false};
+  batchBusy(true);expandBatch(true);batchStats();
+  const bar=$('#batchBar'),status=$('#batchActivity');
+  bar.max=items.length;bar.value=0;
+  $('#batchAlerts').textContent='';
+  status.textContent='准备处理 '+items.length+' 张图片…';
+  let retries=0;
+  try{
+    const known=new Set([...notes,...pending].map(x=>x.id));
+    for(const item of items){
+      if(job.stopped)break;
+      status.textContent=(wd?'WD14 识别':'本地提取')+' '+(bar.value+1)+' / '+items.length+' · '+item.name;
+      try{
+        if(wd)await tagPending(item,threshold,job);
+        else await scanFile(item,known);
+      }catch(e){
+        if(wd){item.problem=e.message;retries++}
+        else failed.push(item.name+' · '+e.message);
+      }
+      if(job.stopped&&wd&&pending.includes(item))break;
+      bar.value++;batchStats();
+    }
+    status.textContent=(job.stopped?'已停止':'处理完成')+' · 本次处理 '+bar.value+' / '+items.length+' 张';
+    if(retries)$('#batchAlerts').textContent=retries+' 张未能保存，已留在待选列表，可重试。';
+    await reloadNotes();
+  }catch{
+    $('#batchAlerts').textContent='无法刷新笔记列表，请检查浏览器存储权限。';
+  }finally{
+    batchJob=null;batchBusy(false);batchList();
+  }
+}
+$('#tagSelected').onclick=async()=>{
+  const chosen=pending.filter(x=>x.selected);
+  if(!chosen.length||batchJob)return;
+  const threshold=Number($('#batchThreshold').value);
+  if(await ask('将选中的 '+chosen.length+' 张预览图发送给 Hugging Face 的 deepghs WD14 识别并保存为笔记？不发送原文件、标题或备注。')){
+    runBatch(chosen,threshold);
+  }
+};
 $('#bookThreshold').oninput=e=>$('#bookScore').textContent=e.target.value;
 $('#bookTag').onclick=async()=>{
   if(tagJob){tagJob.abort();return}
@@ -1435,13 +1714,7 @@ $('#bookTag').onclick=async()=>{
   $('#bookThreshold').disabled=true;$('#bookSave').disabled=true;$('#bookDelete').disabled=true;
   btn.textContent='停止等待';status.textContent='正在等待 WD14 识别…';
   try{
-    const response=await fetch('https://deepghs-wd14-tagging-online.hf.space/api/predict',{
-      method:'POST',credentials:'omit',referrerPolicy:'no-referrer',signal:job.signal,headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({fn_index:0,data:[x.preview,'wd14-vit',Number($('#bookThreshold').value),true,false,false,true]})
-    });
-    if(!response.ok)throw Error();
-    const result=(await response.json()).data?.[1];
-    if(typeof result!=='string')throw Error();
+    const result=await requestWD(x.preview,Number($('#bookThreshold').value),job.signal);
     if(!result.trim()){status.textContent='未识别到标签，可降低置信度重试。';return}
     x.guess=result;markDirty();renderParts();if(method!=='wd14'||book.hidden)toast('WD14 识别完成，结果已保留');
     status.textContent='识别完成，保存后可在其他设备导入。';
