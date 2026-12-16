@@ -1,4 +1,16 @@
 {
+  "sharedActions": [
+    {
+      "name": "小口喝水",
+      "core": "sipping water, holding water glass",
+      "details": {
+        "gaze": [
+          "looking down",
+          "looking at glass"
+        ]
+      }
+    }
+  ],
   "scenes": [
     {
       "name": "餐厅用餐",
@@ -6,32 +18,36 @@
         {
           "name": "用餐",
           "actions": [
-            "holding sandwich, taking a bite",
-            "lifting teacup, sipping tea"
-          ]
-        }
-      ]
-    },
-    {
-      "name": "海边野餐",
-      "place": "beach, picnic blanket, picnic basket",
-      "poses": [
-        "sitting on blanket",
-        "sitting, legs stretched out"
-      ],
-      "stages": [
-        {
-          "name": "野餐",
-          "actions": [
-            "holding rice ball, eating",
-            "holding lemonade, drinking through straw"
-          ]
-        },
-        {
-          "name": "休息",
-          "actions": [
-            "holding sun hat, looking at sea",
-            "reading book, holding book"
+            {
+              "name": "品尝布丁",
+              "core": "eating pudding, holding spoon",
+              "poses": [
+                "sitting"
+              ],
+              "details": {
+                "prop": [
+                  "caramel pudding",
+                  "milk pudding"
+                ],
+                "expression": [
+                  "gentle smile",
+                  "happy"
+                ]
+              },
+              "steps": [
+                {
+                  "name": "舀起布丁",
+                  "core": "scooping pudding with spoon"
+                },
+                {
+                  "name": "品尝",
+                  "core": "eating pudding from spoon"
+                }
+              ]
+            },
+            {
+              "ref": "小口喝水"
+            }
           ]
         }
       ]

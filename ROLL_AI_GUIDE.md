@@ -4,73 +4,82 @@
 
 ## 一、场景联动 · scenes
 
-### 需求示例
+请按用户给出的主题、场景和数量，只输出一个合法 UTF-8 JSON 对象。顶层包含 `scenes` 数组，不要混入 `items`、Markdown 围栏、说明文字或密钥。
 
-为餐厅用餐的「用餐」阶段补充 8 组适合坐着的动作，包含拿起茶杯和品尝不同食物。
+### 场景和动作
 
-请按需求创建或扩充联动场景。只返回一个合法的 UTF-8 JSON 对象，顶层为 scenes 数组。不要混入普通词库 items、Markdown 围栏和解释。
+1. 扩充时沿用原场景和阶段的 `name`。新场景给出英文地点 `place` 和非空英文姿势数组 `poses`。地点可留空，默认姿势排在第一。每个场景包含非空 `stages` 数组。每个阶段的 `actions` 至少包含一个动作。无需分阶段时用一个「日常」，不要另建「自由抽」。
+2. 每个动作的 `name` 是显示名，`core` 是可以独立成立的一整组英文动作和必要道具。旧版直接写英文字符串也可。场景、姿势、外貌、画师和 UC 不要混入核心动作。
+3. 动作可指定适用的 `poses`，例如 `["sitting"]` 可匹配 `sitting on chair`。不指定表示不限制。也可指定更完整的姿势短语。避免给场景添加没有匹配姿势的动作。
+4. 可选的 `details` 支持 `hands` 手部、`prop` 道具、`gaze` 视线、`expression` 表情、`camera` 镜头和 `light` 光线。每个字段写非空英文字符串数组。一个字符串是一组同时出现的词，同类选项之间随机选一组。
+5. 连续动作用 `steps`，至少两步。每步填写显示名 `name` 和完整的英文 `core`，本步会替换动作核心。细节可在各步使用，避免前后矛盾。
+6. 公共动作写在顶层 `sharedActions`，用 `{"ref":"名称"}` 加入指定场景的阶段。无引用的公共动作不会自动加入所有场景。场景专属动作直接写入该阶段。已有同名公共动作优先使用原定义，修改它请在网页的「动作库」中编辑。
+7. 场景名最多 40 字，阶段名 32 字，动作名 60 字。每组英文提示词单行最多 600 字。一次最多 150 个场景、5 MB。同阶段按核心动作去重。用户给出的当前词库和需求优先。
 
-### 现有场景和阶段
-
-- 餐厅用餐 / 点餐、等餐、用餐、餐后
-- 图书馆自习 / 阅读、做笔记、休息
-
-### 格式和联动规则
-
-1. 每个场景写一个对象。name 为场景名，最多 40 字。新场景提供 place 地点英文提示词、poses 姿势数组和 stages 阶段数组。place 可留空沿用已有地点。poses 至少一种，第一种为默认固定姿势，其余可手选或随机。
-2. stages 中每项含 name 阶段名（最多 32 字）与非空 actions 数组。只有一个阶段也可以。自由抽会合并各阶段去重，按阶段抽只使用该阶段。不要再建一个「自由抽」阶段。
-3. 每个 actions 字符串是一组同时出现的英文动作和道具，英文逗号分隔。喝茶和吃饭分两条。每组不超过 600 字，应适配场景里的姿势。不要塞入场景、姿势、角色外貌、画师、质量词、UC 或随机语法。
-4. 补充已有场景时沿用原名，只需提供 name 和 stages。名称一致时保留原地点，只追加新姿势、阶段和动作，同一阶段重复动作跳过。一次最多 150 个场景，文件不超过 5 MB。
-5. 示例同时演示扩充和新建，请只生成用户要求的部分。不要索取密钥。
+内置「餐厅用餐」有点餐、等餐、用餐、餐后，「图书馆自习」有阅读、做笔记、休息。「端杯喝茶」「托腮」「翻书」可直接引用。网页生成的说明列出用户选定场景的实际姿势和已收录的动作名。
 
 ### JSON 示例
 
+```json
+{
+  "sharedActions": [
     {
-      "scenes": [
+      "name": "小口喝水",
+      "core": "sipping water, holding water glass",
+      "details": {
+        "gaze": [
+          "looking down",
+          "looking at glass"
+        ]
+      }
+    }
+  ],
+  "scenes": [
+    {
+      "name": "餐厅用餐",
+      "stages": [
         {
-          "name": "餐厅用餐",
-          "stages": [
+          "name": "用餐",
+          "actions": [
             {
-              "name": "用餐",
-              "actions": [
-                "holding sandwich, taking a bite",
-                "lifting teacup, sipping tea"
-              ]
-            }
-          ]
-        },
-        {
-          "name": "海边野餐",
-          "place": "beach, picnic blanket, picnic basket",
-          "poses": [
-            "sitting on blanket",
-            "sitting, legs stretched out"
-          ],
-          "stages": [
-            {
-              "name": "野餐",
-              "actions": [
-                "holding rice ball, eating",
-                "holding lemonade, drinking through straw"
+              "name": "品尝布丁",
+              "core": "eating pudding, holding spoon",
+              "poses": [
+                "sitting"
+              ],
+              "details": {
+                "prop": [
+                  "caramel pudding",
+                  "milk pudding"
+                ],
+                "expression": [
+                  "gentle smile",
+                  "happy"
+                ]
+              },
+              "steps": [
+                {
+                  "name": "舀起布丁",
+                  "core": "scooping pudding with spoon"
+                },
+                {
+                  "name": "品尝",
+                  "core": "eating pudding from spoon"
+                }
               ]
             },
             {
-              "name": "休息",
-              "actions": [
-                "holding sun hat, looking at sea",
-                "reading book, holding book"
-              ]
+              "ref": "小口喝水"
             }
           ]
         }
       ]
     }
+  ]
+}
+```
 
-### 导入与使用
-
-在 Roll → 词库中点「粘贴导入」或「导入文件」，预览后确认。在「场景联动」选场景和阶段，点「抽动作」。需要改角色或坐姿时，展开「角色与姿势」。导入只更新场景库，不替换当前组合或自动生图。备份请点「场景联动 → 管理场景库 → 导出场景库」。
-
-[下载场景示例](./roll-scenes-example.json)
+[下载场景示例](./roll-scenes-example.json) · [查看导入和使用步骤](./README.md#场景联动)
 
 ## 二、普通词库 · items
 

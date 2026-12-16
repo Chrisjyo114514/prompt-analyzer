@@ -629,6 +629,33 @@ textarea[data-uc],textarea[data-rolled]{field-sizing:content;height:auto;resize:
   #rControl .rLine{gap:3px}
   #rMode{font-size:12px}
 }
+#rScenePanel{display:grid;gap:8px;padding:12px;background:#171a2d}
+#rScenePanel .rStrip{margin:0}
+.rsRow,.rsNav{display:flex;align-items:center;gap:8px;font-size:13px;min-width:0}
+.rsRow>span{min-width:3em;color:#cccfe2}
+#rScenePanel select,.rsSeries select{min-width:0;max-width:100%;flex:1 1 0;min-height:34px;border:1px solid var(--line);border-radius:6px;background:var(--bg);padding:5px 7px;font-size:13px}
+.rsModes{display:grid;grid-template-columns:1fr 1fr 1.15fr;gap:3px;background:var(--bg);padding:3px;border-radius:7px}
+#rScenePanel .rsModes button{background:transparent;color:var(--mute);padding:3px;font-size:13px;min-width:0}
+#rScenePanel .rsModes button[aria-pressed=true]{background:#34364f;color:var(--gold)}
+.rsNow{color:var(--mute);font-size:12px;overflow-wrap:anywhere}
+.rsNow:empty{display:none}
+.rsNav .rIcon{background:var(--ctrl);width:32px;height:32px;transform:rotate(-90deg)}
+#rScenePanel .rvMore>summary{padding:8px 0 2px}
+#rScenePanel .rvMore .rsRow,#rScenePanel .rvMore .rLine{margin-top:7px}
+#rScenePanel .rvMore[open]>summary{padding-bottom:4px}
+#rScenePanel .rHint{margin:6px 0}
+.rsExtras{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:6px;padding:9px 0}
+.rsExtras label{overflow-wrap:anywhere}
+.rsFrame{display:flex;gap:14px}
+.rsFrame img{object-fit:contain;width:min(22%,120px);max-height:165px;align-self:start;border-radius:6px}
+.rsFrame>div{min-width:0;flex:1}
+.rsSeries,.rsFrame{font-size:13px;overflow-wrap:anywhere}
+.rsSeries .rLine,.rsFrame .rLine{margin:9px 0}
+.rsFrame pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}
+#rsEditPhase,#rsaStage{min-width:0;flex:1}
+#rSeriesTab[title^="正在记录"]{color:var(--gold)}
+@media(max-width:480px){#rTabs>[data-page],#rJump{padding:0 6px;font-size:12px}}
+
 </style>
 </head>
 <body class="roll">
@@ -914,6 +941,7 @@ textarea[data-uc],textarea[data-rolled]{field-sizing:content;height:auto;resize:
     <div class="rLine rBar" id="rTabs">
       <button class="btn sm" data-page="board">候选对比</button>
       <button class="btn sm" data-page="photos">图片对比</button>
+      <button class="btn sm" data-page="series" id="rSeriesTab">系列</button>
       <button class="btn sm" data-page="log">历史</button>
       <button class="btn sm" id="rJump">预览 ↓</button>
       <div id="rMobile"><button class="btn sm" id="rBack">↑ 编辑</button><button class="btn sm" id="rAgainUndo">撤销</button><button class="btn sm pri" id="rAgain">再 Roll</button></div>
@@ -994,6 +1022,7 @@ textarea[data-uc],textarea[data-rolled]{field-sizing:content;height:auto;resize:
 </div></div>
 <div id="toast"></div>
 <script src="./shared.js"></script>
+<script src="./roll-scenes.js?v=2"></script>
 <script>
 {
 /* ============ NovelAI V5 文生图 ============ */
@@ -2433,9 +2462,9 @@ const rollUI = (()=>{
     }catch{message('本地保存失败，请检查浏览器存储空间。',true);}
   }
   const persist=()=>save('draft',{cfg,columns});
-  const saveWords=()=>save('library',{words,settings,sceneBooks});
+  const saveWords=()=>save('library',{words,settings,sceneBooks,sharedActions});
   async function load(){
-    const keys=['draft','library','history','presets'];
+    const keys=['draft','library','history','presets','series'];
     let data;
     try{
       storage=await new Promise((res,rej)=>{
@@ -2451,6 +2480,9 @@ const rollUI = (()=>{
     const [draft,lib,log,presets]=data;
     history=log||[];saves=presets||[];words=lib?.words||[];settings=lib?.settings||{};
     sceneBooks=lib?.sceneBooks||[];
+    if(lib?.sharedActions)sharedActions=lib.sharedActions;
+    else SC.enrich(sceneBooks.filter(d=>sceneExamples.some(ex=>ex.id===d.id)));
+    if(data[4]){stories=data[4];storyTab();}
     if(draft?.cfg){cfg=draft.cfg;columns=draft.columns||[];}
     else{columns=draw(active(),4);setValues(columns[0]);}
     render();
@@ -2463,7 +2495,7 @@ const rollUI = (()=>{
   function commit(snap=checkpoint()){past.push(snap);if(past.length>60)past.shift();future=[];}
   function restore(from,to){
     if(!from.length)return;
-    to.push(checkpoint());
+    sceneDraft=null;to.push(checkpoint());
     restoreState(from.pop());picked.clear();finish();
     message(from===past?'已撤销，固定区保持不变。':'已重做。');
   }
@@ -2527,137 +2559,366 @@ const rollUI = (()=>{
         {name:'休息',actions:['resting head on folded arms','rubbing eyes','stretching, arms up','looking out window, chin on hand']}
       ]}
   ];
-  let sceneBooks=[];
+  const SC=RollScenes;
+  SC.enrich(sceneExamples);
+  let sceneBooks=[],sharedActions=clone(SC.defaults),sceneDraft=null;
   const sceneList=()=>Array.from(new Map([...sceneExamples,...sceneBooks].map(d=>[d.id,d])).values());
   const sceneBy=id=>sceneBooks.find(d=>d.id===id)||sceneExamples.find(d=>d.id===id);
-  const sceneActions=(d,stage)=>distinct(d.stages.filter(x=>!stage||x.name===stage).flatMap(x=>x.actions));
   const sceneSlot=(p,cat,sub)=>p?.blocks.find(b=>!b.fixed&&b.name===cat)?.subs.find(s=>s.name===sub);
   const protectedSlot=s=>!!s&&(locked(parent(s.id),s)||s.pins.length>0);
   const linked=(s,c=cfg.scene)=>!!c&&[c.place,c.pose,c.action].includes(s.id);
   const sceneTarget=(s,c=cfg.scene)=>!!c&&(s.id===c.action||(s.id===c.pose&&c.random));
-  const sceneTitle=c=>[sceneBy(c.id)?.name,c.stage||'自由抽'].join(' · ');
-  function scenePool(s){
-    const c=cfg.scene,d=sceneBy(c.id);
-    const list=s.id===c.action?sceneActions(d,c.stage):d.poses;
-    if(!list.length)throw Error('当前阶段已修改，请重新选择场景和阶段。');
-    return list.map(text=>({text,key:text}));
+  const sceneMode=c=>c.mode||(c.stage?'stage':'free');
+  const sceneTitle=c=>[sceneBy(c.id)?.name,sceneMode(c)==='sequence'?'连续 · 第 '+(c.step+1)+' 步':c.stage||'自由抽'].join(' · ');
+  const filters={expression:['表情','情绪'],gaze:['动作','视线'],camera:['镜头','视角'],light:['光线','光源']};
+  const detailSlot=(key,c)=>sceneSlot(scope(['camera','light'].includes(key)?'base':c.actor),...filters[key]);
+  const followKey=(s,c=cfg.scene)=>c&&Object.keys(filters).find(k=>c.influence?.[k]==='follow'&&detailSlot(k,c)===s);
+  const streamSlots=c=>entries().filter(({p,s})=>[c.actor,'base'].includes(p.id)&&!linked(s,c));
+  function selectedExtras(c){
+    const extra=new Set(c.extra||[]);
+    for(const key of Object.keys(filters))if(['follow','random'].includes(c.influence?.[key]))extra.add(detailSlot(key,c)?.id);
+    return extra;
   }
-  // 动作和物件是一整条。只允许复用已有的相同词，冲突时跳过整条，避免拆散。
-  function sceneTags(s,raw,used){
+  function fullPose(c,col){
+    const pose=child(c.pose),who=scope(c.actor);
+    return [...fixedTags(who),...(pose?.on?at(pose,col):[])].join(', ');
+  }
+  const sceneRows=c=>SC.pool(sceneBy(c.id),c.stage,sharedActions).filter(x=>sceneMode(c)!=='sequence'||x.steps?.length);
+  const stepOf=(c,row)=>sceneMode(c)==='sequence'?row.steps?.[c.step]:row;
+  function matchedRow(c,col){
+    const tags=at(child(c.action),col).concat(fixedTags(scope(c.actor))).map(norm);
+    const rows=sceneRows(c).filter(row=>stepOf(c,row)&&split(stepOf(c,row).core).every(x=>tags.includes(norm(x))));
+    return rows.find(row=>row.core===c.focus)||rows.sort((a,b)=>stepOf(c,b).core.length-stepOf(c,a).core.length)[0];
+  }
+  // 先匹配姿势与完整核心，再抽可选词。手部已锁、固定区、UC 和其他角色均不改写。
+  function sceneTags(raw,used){
     const tags=split(raw),keys=tags.map(norm),taken=used.map(norm);
-    if(s.pins.some(pin=>!keys.includes(norm(pin))))return null;
     if(keys.some((key,i)=>taken.concat(keys.slice(0,i)).some(t=>key!==t&&incompatible(key,t))))return null;
-    const fresh=tags.filter(t=>!taken.includes(norm(t)));
-    return fresh.length||s.pins.length?fresh:null;
+    return tags.filter(t=>!taken.includes(norm(t)));
   }
-  function chooseScene(s,pool,used,result){
-    const options=pool.map(row=>sceneTags(s,row.text,used)).filter(Boolean);
-    if(!options.length)throw Error('没有可用的'+(s.id===cfg.scene.pose?'姿势':'动作')+'，请检查锁定词、固定词或换个阶段。');
-    const novel=options.filter(tags=>!result.some(c=>same(c[s.id],mergePins(s,tags))));
-    const poolNow=novel.length?novel:options;
-    const changed=poolNow.filter(tags=>!same(mergePins(s,tags),s.tags));
-    const choices=changed.length?changed:poolNow;
-    return choices[Math.floor(Math.random()*choices.length)];
+  function sceneBundle(c,s,row,used){
+    const core=stepOf(c,row)?.core;
+    if(!core)return null;
+    const tags=sceneTags(core,used);
+    if(!tags)return null;
+    const essential=split(core).map(norm);
+    const pins=s.pins.filter(x=>!essential.includes(norm(x)));
+    for(const key of ['hands','prop']){
+      const pick=c.details?.[key],choices=row.details?.[key];
+      if(!pick||!choices?.length)continue;
+      const relevant=pins.filter(x=>choices.some(ch=>split(ch).includes(x)));
+      const valid=choices.filter(ch=>(pick==='*'||ch===pick)&&relevant.every(x=>split(ch).includes(x)))
+        .map(ch=>sceneTags(ch,used.concat(tags))).filter(Boolean);
+      if(!valid.length&&pick!=='*')return null;
+      if(valid.length)tags.push(...randomItem(valid));
+      for(const x of relevant)pins.splice(pins.indexOf(x),1);
+    }
+    if(pins.length)return null;
+    return mergePins(s,tags);
+  }
+  function drawScene(c,col,taken,touched,result){
+    const hand=child(c.action),pose=child(c.pose),used=taken.get(c.actor);
+    const actionOn=touched.has(c.action),poseOn=touched.has(c.pose);
+    if(!actionOn&&!poseOn)return (Object.keys(c.influence||{}).length?matchedRow(c,col):null);
+    const current=matchedRow(c,col);
+    if(!actionOn&&!current)throw Error('当前是自定义动作。请选定兼容动作后再随机姿势。');
+    const rows=sceneRows(c).filter(row=>(!c.focus||row.core===c.focus)&&(actionOn||current.core===row.core));
+    const d=sceneBy(c.id);
+    const poses=poseOn?d.poses.filter(x=>pose.pins.every(pin=>split(x).includes(pin)))
+      .map(x=>sceneTags(x,used)).filter(Boolean).map(tags=>mergePins(pose,tags)):[null];
+    // 优先当前一批还未出现的姿势，同一优先级内随机，不能只反复选列表第一项。
+    const choices=poses.map(tags=>({
+      tags,pose:tags?fixedTags(scope(c.actor)).concat(tags).join(', '):fullPose(c,col),
+      rank:tags?2*Number(result.some(r=>same(r[c.pose],tags)))+Number(same(tags,pose.tags)):0,
+      tie:Math.random()
+    })).sort((a,b)=>a.rank-b.rank||a.tie-b.tie);
+    for(const poseChoice of choices){
+      const {tags}=poseChoice;
+      const options=rows.filter(row=>SC.fits(row,poseChoice.pose)).map(row=>({row,t:actionOn?sceneBundle(c,hand,row,used.concat(tags||[])):hand.tags})).filter(x=>x.t);
+      if(!options.length)continue;
+      const novel=options.filter(x=>!result.some(r=>split(stepOf(c,x.row).core).every(t=>r[c.action].includes(t)||fixedTags(scope(c.actor)).includes(t))));
+      const pool=novel.length?novel:options;
+      const different=pool.filter(x=>x.row.core!==current?.core);
+      const pick=randomItem(different.length?different:pool);
+      if(tags){col[c.pose]=tags;used.push(...tags);}
+      if(actionOn){col[c.action]=pick.t;used.push(...pick.t);}
+      return pick.row;
+    }
+    throw Error('没有匹配的动作。请检查姿势、阶段或锁定词，或选「随机动作」。');
+  }
+  function drawFollow(key,row,s,used){
+    const options=(row?.details?.[key]||[]).map(text=>sceneTags(text,used)).filter(t=>t?.length);
+    if(!options.length)return null;
+    const fresh=options.filter(t=>!same(t,s.tags));
+    return mergePins(s,randomItem(fresh.length?fresh:options));
   }
   const poseNames=new Map([
     ['sitting on chair','坐在椅子上'],['sitting on chair, leaning forward','坐着前倾'],
-    ['sitting on chair, leaning back','靠着椅背'],['sitting, leaning forward','坐着前倾'],['sitting, crossed legs','坐着翘腿']
+    ['sitting on chair, leaning back','靠着椅背'],['sitting, leaning forward','坐着前倾'],['sitting, crossed legs','坐着翘腿'],
+    ['standing','站立'],['sitting','坐姿'],['walking','行走'],['lying','躺姿']
   ]);
-  const poseLabel=tags=>poseNames.get(tags)||tags;
-  const sampleNames=new Map([
-    ['holding menu, reading menu','看菜单'],['pointing at menu','指着菜单'],['turning a page, holding menu','翻菜单'],
-    ['holding teacup, drinking tea','端杯喝茶'],['stirring tea, holding teaspoon','搅拌茶水'],['resting chin on hand','托腮'],
-    ['holding fork, eating pasta','吃意面'],['holding spoon, eating soup','喝汤'],['holding dessert fork, eating cake','吃蛋糕'],
-    ['checking bill, holding receipt','看账单'],['holding book, reading','看书'],['turning page, open book','翻书'],
-    ['holding pen, writing in notebook','做笔记'],['highlighting text, holding highlighter','划重点'],
-    ['resting head on folded arms','趴桌休息'],['rubbing eyes','揉眼睛'],['stretching, arms up','伸懒腰']
+  const cnTerms=new Map([
+    ['holding cup with both hands','双手捧杯'],['holding cup with one hand','单手端杯'],['porcelain teacup','瓷茶杯'],['glass teacup','玻璃茶杯'],
+    ['spaghetti','意大利面'],['fettuccine','宽面'],['steak on plate','盘中牛排'],['grilled steak','烤牛排'],['fountain pen','钢笔'],['ballpoint pen','圆珠笔']
   ]);
-  const actorLabel=who=>'角色 '+scopes().indexOf(who);
-  const sceneButton=random=>random?'抽姿势和动作':'抽动作';
+  const phaseEN=new Map([['点餐','Order'],['等餐','Wait'],['用餐','Eat'],['餐后','After meal'],['阅读','Read'],['做笔记','Take notes'],['休息','Break'],['日常','Everyday']]);
+  let english=LS.get('pa.roll.scenes.en',false);
+  const tr=(cn,en)=>english?en:cn;
+  const poseLabel=t=>english?t:poseNames.get(t)||t;
+  const actionLabel=a=>english?a.core:a.name;
+  const actorLabel=who=>tr('角色 ','Character ')+scopes().indexOf(who);
+  const sceneButton=random=>random?tr('抽姿势和动作','Roll pose & action'):tr('抽动作','Roll action');
+  const hasFixedPose=who=>fixedTags(who).some(t=>/^(sitting|standing|lying|kneeling|walking|running|squatting|jumping)\b/.test(norm(t)));
+  function sceneConfig(d,p,source){
+    const pose=sceneSlot(p,'动作','姿势'),place=sceneSlot(scopes()[0],'场景','地点'),hand=sceneSlot(p,'动作','手部');
+    if(!hand)throw Error('请先给该角色添加「动作 / 手部」。');
+    return {id:d.id,actor:p.id,place:place?.id,pose:pose?.id,action:hand.id,
+      mode:'free',stage:'',step:0,focus:'',random:false,
+      keepPose:protectedSlot(pose)||!pose||hasFixedPose(p),keepPlace:protectedSlot(place)||!place||!d.place,
+      posture:d.poses[0],details:{hands:source?.details?.hands?'*':'',prop:source?.details?.prop?'*':''},
+      influence:{...source?.influence},extra:source?.actor===p.id?source.extra:[]};
+  }
+  function validRows(c){
+    const d=sceneBy(c.id),pose=child(c.pose);
+    const poses=hasFixedPose(scope(c.actor))&&!protectedSlot(pose)?[fixedTags(scope(c.actor)).join(', ')] : (!pose||protectedSlot(pose)||c.keepPose)?[fullPose(c)]:
+      c.random?d.poses:[c.posture||pose.tags.join(', ')];
+    return sceneRows(c).filter(x=>poses.some(p=>SC.fits(x,p)));
+  }
+  function setupScene(id,actor){
+    const d=sceneBy(id||cfg.scene?.id)||sceneList()[0],p=scope(actor||cfg.scene?.actor)||scopes()[1];
+    if(!p)throw Error('请先添加角色。');
+    sceneDraft=cfg.scene?.id===d.id&&cfg.scene.actor===p.id?clone(cfg.scene):sceneConfig(d,p,cfg.scene);
+    dlg.close();side();
+    el('Blocks').scrollTop=0;
+    if(matchMedia('(max-width:860px)').matches)$('#rScenePanel')?.scrollIntoView({block:'nearest'});
+  }
+  function scenePlan(c){
+    const row=c?.focus&&sceneRows(c).find(a=>a.core===c.focus);
+    const varying=!row||c.random||selectedExtras(c).size||['hands','prop'].some(k=>c.details?.[k]==='*'&&row.details?.[k]?.length>1);
+    const count=varying&&cfg.multi?cfg.count:1;
+    const step=!varying&&sceneMode(c)==='sequence'&&row.steps?.length;
+    const label=!varying&&!step?tr('设置随机细节','Choose details'):step?(c.step+1<step?tr('下一步','Next step'):tr('回到第一步','Start over')):
+      row?tr('重抽细节','Roll details'):sceneButton(c.random);
+    return {count,step,label:label+(!varying?'':' · '+count+tr(' 套',' sets')),varying};
+  }
+  function sceneChange(c){
+    if(computing)throw Error('请等上次搭配完成再切换场景。');
+    const hand=child(c.action),place=child(c.place),pose=child(c.pose),who=scope(c.actor),d=sceneBy(c.id);
+    if(!hand||locked(parent(c.action),hand))throw Error('请先解锁该角色的动作和手部。');
+    const prev=checkpoint();
+    let cols,targets;
+    try{
+      cfg.scene=c;
+      hand.on=true;
+      if(place&&d.place&&!c.keepPlace&&!protectedSlot(place)){place.on=true;place.tags=split(d.place);}
+      if(pose&&!protectedSlot(pose)){
+        if(!c.keepPose&&!hasFixedPose(who)){
+          pose.on=true;
+          if(!c.random)pose.tags=split(c.posture||d.poses[0]);
+        }else if(hasFixedPose(who))pose.on=false;
+      }
+      const enabled=selectedExtras(c);
+      for(const {b,s} of streamSlots(c))if(enabled.has(s.id)&&!locked(b,s))s.on=true;
+      targets=rollTargets('');
+      cols=draw(targets,scenePlan(c).count);
+    }catch(e){restoreState(prev);throw e;}
+    sceneDraft=null;commit(prev);dlg.close();
+    setRoll(cols,targets,sceneTitle(c));
+  }
+  function rollTargets(id){
+    const c=cfg.scene,extra=c&&selectedExtras(c);
+    return active().filter(({b,s,p})=>{
+      if(locked(b,s))return false;
+      if(!c)return !id||id===b.id||id===s.id;
+      if(!id)return sceneTarget(s)||([c.actor,'base'].includes(p.id)&&extra.has(s.id));
+      return (id===b.id||id===s.id)&&(!linked(s)||sceneTarget(s));
+    });
+  }
+
+  const panels=new Set();
+  const panel=(key,title,body)=>`<details class="rvMore" data-panel="${key}" ${panels.has(key)?'open':''}><summary>${title}</summary>${body}</details>`;
   function sceneCard(){
-    const c=cfg.scene;
-    if(!c)return '<div class="rLine rSceneStart">'+btn('scenes','场景联动')+'<span class="rHint">固定场景，连续换动作</span></div>';
-    const d=sceneBy(c.id);
-    return `<div class="rBlock rScene">
-      <div class="rStrip"><strong>${esc(d.name)}${scopes().length>2?' · '+actorLabel(scope(c.actor)):''}</strong>${btn('scenes','设置')}${btn('exitScene','退出','','ghost','title="保留当前词，恢复普通 Roll"')}</div>
-      <div class="rLine"><label class="rHint" for="rSceneStage">阶段</label><select id="rSceneStage" title="切换阶段立即抽取">${stageOptions(d,c.stage)}</select></div>
+    const c=sceneDraft||cfg.scene;
+    if(!c)return '<div class="rLine rSceneStart">'+btn('scenes','场景联动')+'<span class="rHint">选场景，连续换动作</span></div>';
+    const d=sceneBy(c.id),pose=child(c.pose),place=child(c.place),who=scope(c.actor);
+    const keepPose=!pose||protectedSlot(pose)||hasFixedPose(who),keepPlace=!place||protectedSlot(place)||!d.place;
+    const mode=sceneMode(c),seq=mode==='sequence',stage=mode==='stage';
+    const rows=validRows(c),focus=rows.find(a=>a.core===c.focus),current=!sceneDraft&&matchedRow(c);
+    const note=!rows.length?tr('暂无匹配动作，请换姿势或添加动作。','No match. Change pose or add an action.'):
+      seq?'':focus?tr('已指定动作 · 选择「随机动作」恢复抽取','Fixed action · select Random to release'):
+      current?tr('当前 · ','Now · ')+actionLabel(current):
+      sceneDraft?rows.slice(0,3).map(actionLabel).join(' · '):tr('当前为自定义动作','Custom action');
+    const showPose=c.keepPose||keepPose?'own':c.random?'random':c.posture||pose?.tags.join(', ');
+    const row=(name,field)=>`<label class="rsRow"><span>${esc(name)}</span>${field}</label>`;
+    const select=(key,items,disabled=false)=>`<select id="rs${key}" data-scene="${key}" ${disabled?'disabled':''}>${items}</select>`;
+    const modes=[['free',tr('自由抽','Free')],['stage',tr('按阶段','Stage')],['sequence',tr('连续动作','Sequence')]];
+    const nav=(i,n,content)=>`<div class="rsNav">${tool('advance','up',tr('上一步','Previous'),'-1',i<=0?'disabled':'')}${content}${tool('advance','lower',tr('下一步','Next'),'1',i>=n-1?'disabled':'')}</div>`;
+    const fields=['hands','prop'].map(k=>{
+      const v=c.details?.[k]||'',items=focus?.details?.[k]||[];
+      return row(tr(SC.details[k],k),select(k,option('',tr('关闭','Off'),!v)+option('*',tr('随机细节','Random'),v==='*')+items.map(t=>option(t,english?t:cnTerms.get(t)||t,t===v)).join('')));
+    }).join('');
+    const subs=Object.keys(filters).map(k=>{
+      const v=c.influence?.[k],s=detailSlot(k,c);
+      if(!s)return '';
+      return row(tr(SC.details[k],k),select(k,option('',tr('保持当前','Keep'),!v)+option('follow',tr('跟随动作','Follow action'),v==='follow')+option('random',tr('普通词库随机','Regular roll'),v==='random'),locked(parent(s.id),s)));
+    }).join('');
+    const other=streamSlots(c).filter(({s})=>!Object.keys(filters).some(k=>detailSlot(k,c)===s));
+    const tags=other.map(({b,s})=>`<label><input type="checkbox" data-extra="${esc(s.id)}" ${c.extra?.includes(s.id)?'checked':''} ${locked(b,s)?'disabled':''}> ${esc(b.name+' / '+s.name)}</label>`).join('');
+    return `<div class="rBlock rScene" id="rScenePanel">
+      <div class="rStrip"><strong>${tr('场景联动','Scenes')}</strong>${btn('lang',tr('EN','中文'),'','ghost','title="中英文切换 · 只改变显示"')}${btn(sceneDraft?'discardScene':'exitScene',sceneDraft?tr('取消','Cancel'):tr('退出','Exit'),'','ghost')}</div>
+      ${row(tr('场景','Scene'),select('Book',sceneList().map(x=>option(x.id,english&&x.place?x.place:x.name,x===d)).join('')))}
+      ${scopes().length>2?row(tr('角色','Actor'),select('Actor',scopes().slice(1).map(p=>option(p.id,actorLabel(p),p===who)).join(''))):''}
+      <div class="rsModes">${modes.map(([m,title])=>btn('sceneMode',title,m,'','aria-pressed="'+(mode===m)+'"')).join('')}</div>
+      ${stage?nav(d.stages.findIndex(x=>x.name===c.stage),d.stages.length,select('Phase',d.stages.map(x=>option(x.name,english?phaseEN.get(x.name)||x.name:x.name,x.name===c.stage)).join(''))):''}
+      ${row(tr('姿势','Pose'),select('Pose',d.poses.map(x=>option(x,poseLabel(x),showPose===x)).join('')+option('random',tr('每次随机','Random'),showPose==='random')+option('own',tr('沿用当前姿势','Keep current'),showPose==='own'),keepPose))}
+      ${row(tr('动作','Action'),select('Action',(seq?'':option('',tr('随机动作','Random')+' · '+rows.length,!focus))+rows.map(x=>option(x.core,actionLabel(x),x===focus)).join(''),!rows.length))}
+      ${seq&&focus?nav(c.step,focus.steps.length,select('Step',focus.steps.map((x,i)=>option(i,(i+1)+' / '+focus.steps.length+' · '+actionLabel(x),i===c.step)).join(''))):''}
+      <div class="rsNow">${esc(note)}</div>
+      ${sceneDraft?btn('applyScene',focus?tr('使用这个动作','Use action'):sceneButton(c.random),'','pri rWide',!rows.length?'disabled':''):''}
+      ${panel('options',tr('动作细节与联动范围','Details & linked slots'),fields+'<p class="rHint">'+tr('选定具体动作可固定细节。跟随动作时，缺少对应细节就从普通词库抽。','Select an action to fix details. Missing suggestions use the regular library.')+'</p>'+subs+
+        `<label class="rKeep"><input type="checkbox" data-scene="Keep" ${c.keepPlace||keepPlace?'checked':''} ${keepPlace?'disabled':''}> ${tr('保留当前地点','Keep location')}</label><details><summary>${tr('其他一起抽的分类','Other slots to roll')}</summary><div class="rsExtras">${tags}</div></details>`)}
+      ${panel('library',tr('管理场景库','Library'),'<div class="rLine">'+btn('actionEdit','＋ 添加动作')+btn('actionList','动作库')+btn('editScene','编辑场景',d.id)+btn('editScene','＋ 新场景')+'</div><div class="rLine">'+btn('sceneGuide','给 AI 的说明书')+btn('pasteWords','粘贴导入')+btn('exportScenes','导出场景库')+'</div>')}
     </div>`;
   }
-  const stageOptions=(d,current)=>option('','自由抽 · '+sceneActions(d,'').length+' 个动作',!current)+d.stages.map(x=>option(x.name,x.name+' · '+x.actions.length+' 个动作',x.name===current)).join('');
-  const hasFixedPose=who=>fixedTags(who).some(t=>/^(sitting|standing|lying|kneeling|walking|running|squatting|jumping)\b/.test(norm(t)));
-  const chosenStage=()=>$('#rvStage')?.value??$('#rvPhases input:checked')?.value??'';
-  function phasePicker(d,stage){
-    if(d.stages.length>5||d.stages.some(x=>x.name.length>6))
-      return `<label class="rvLabel" for="rvStage">阶段</label><select id="rvStage">${stageOptions(d,stage)}</select>`;
-    return `<legend class="rvLabel">阶段</legend><div class="rvPhases">${['',...d.stages.map(x=>x.name)].map(name=>
-      `<label><input type="radio" name="scenePhase" value="${esc(name)}" ${stage===name?'checked':''}>${esc(name||'自由抽')}</label>`).join('')}</div>`;
-  }
-  function setupScene(id=cfg.scene?.id,actor=cfg.scene?.actor,selection){
-    const d=sceneBy(id)||sceneList()[0],c=cfg.scene,who=scope(actor)||scopes()[1];
-    if(!who)throw Error('请先添加一个角色。');
-    const pose=sceneSlot(who,'动作','姿势'),place=sceneSlot(scopes()[0],'场景','地点'),hand=sceneSlot(who,'动作','手部');
-    const current=c?.id===d.id&&c.actor===who.id;
-    const ownPose=protectedSlot(pose)||!pose||hasFixedPose(who);
-    const ownPlace=protectedSlot(place)||!place||!d.place;
-    const poseMode=ownPose?'own':selection?.pose??(current?c.random?'random':c.keepPose?'own':String(Math.max(0,d.poses.findIndex(x=>same(split(x),pose.tags)))):'0');
-    const keep=ownPlace||(selection?.keep??(current&&c.keepPlace));
-    const stage=selection?.stage??(current?c.stage:'');
-    const issue=!hand?'请先给这个角色添加「动作 / 手部」。':locked(parent(hand.id),hand)?'请先解锁这个角色的「动作 / 手部」。':'';
-    modal('场景联动',`<div class="rvForm">
-      <label class="rvLabel" for="rvScene">场景</label>
-      <select id="rvScene">${sceneList().map(x=>option(x.id,x.name,x===d)).join('')}</select>
-      <fieldset id="rvPhases">${phasePicker(d,d.stages.some(x=>x.name===stage)?stage:'')}</fieldset>
-      <div id="rvSamples" aria-live="polite"></div>
-      <details class="rvMore" id="rvMore" ${selection?.open||issue?'open':''}>
-        <summary>角色与姿势<span id="rvPoseSummary"></span></summary>
-        <label class="f" for="rvActor">换谁的动作</label>
-        <select id="rvActor">${scopes().slice(1).map(p=>option(p.id,actorLabel(p),p===who)).join('')}</select>
-        <label class="f" for="rvPose">姿势</label>
-        <select id="rvPose" ${ownPose?'disabled':''}>${d.poses.map((x,i)=>option(i,'固定 · '+poseLabel(x),poseMode===String(i))).join('')}
-          ${option('random','每次一起换姿势',poseMode==='random')}${option('own','沿用当前姿势',poseMode==='own')}</select>
-        ${ownPose?'<div class="rHint">已有固定姿势、锁定词或没有姿势槽，沿用当前设置。</div>':''}
-        <label class="rKeep"><input id="rvKeepPlace" type="checkbox" ${keep?'checked':''} ${ownPlace?'disabled':''}> 保留当前地点${ownPlace?'（已锁定或无替换地点）':''}</label>
-        <div class="rHint" id="rvPlaceNote"></div>
-      </details>
-      ${issue?'<p class="rWarn">'+issue+'</p>':''}
-      <button class="btn pri" data-r="applyScene" id="rvStart" ${issue?'disabled':''}></button>
-      <details class="rvMore"><summary>管理场景库</summary>
-        <div class="rLine">${btn('editScene','编辑动作',d.id)}${btn('editScene','＋ 新场景')}</div>
-        <div class="rLine">${btn('sceneGuide','场景导入说明')}${btn('exportScenes','导出场景库')}</div>
-      </details>
-    </div>`);
-    $('#rvScene').onchange=e=>setupScene(e.target.value,who.id,{open:$('#rvMore').open});
-    $('#rvActor').onchange=e=>setupScene(d.id,e.target.value,{stage:chosenStage(),keep:$('#rvKeepPlace').checked,open:true});
-    function explain(){
-      const random=$('#rvPose').value==='random',keep=$('#rvKeepPlace').checked;
-      const label=random?'随机姿势':$('#rvPose').value==='own'?'当前姿势':poseLabel(d.poses[+$('#rvPose').value]);
-      $('#rvPoseSummary').textContent=[actorLabel(who),label,keep?'保留地点':''].filter(Boolean).join(' · ');
-      $('#rvPlaceNote').textContent=keep?'地点保持不变。':'将使用 '+d.place;
-      $('#rvStart').textContent=sceneButton(random)+' · '+(cfg.multi?cfg.count:1)+' 套';
+  function normalizeScene(c){
+    const d=sceneBy(c?.id);
+    if(!d||!scope(c.actor)||!child(c.action))return false;
+    c.mode=sceneMode(c);
+    c.stage=c.mode==='stage'?(d.stages.find(x=>x.name===c.stage)||d.stages[0]).name:'';
+    if(!d.poses.includes(c.posture))c.posture=d.poses.find(x=>same(split(x),child(c.pose)?.tags))||d.poses[0];
+    c.step=c.step||0;
+    const list=validRows(c);
+    if(!list.some(a=>a.core===c.focus)){
+      c.focus=c.mode==='sequence'?list[0]?.core||'':'';
+      c.step=0;
     }
-    function previewActions(){
-      const stage=chosenStage(),actions=sceneActions(d,stage);
-      const list=stage?actions:[...d.stages.map((x,i)=>x.actions[i%x.actions.length]),...actions];
-      const sample=distinct(list).slice(0,3).map(x=>sampleNames.get(x)||x);
-      const summary=sample.join('、');
-      $('#rvSamples').textContent=actions.length+' 个动作 · '+(summary.length>52?summary.slice(0,52)+'…':summary);
-    }
-    $('#rvPhases').onchange=previewActions;
-    $('#rvPose').onchange=$('#rvKeepPlace').onchange=explain;
-    previewActions();explain();
+    if(c.mode==='sequence'&&c.step>=(list.find(a=>a.core===c.focus)?.steps.length||0))c.step=0;
+    return true;
   }
+  function changeSceneSetting(key,value){
+    let c=clone(sceneDraft||cfg.scene);
+    const d=sceneBy(c.id);
+    if(key==='Book'||key==='Actor'){
+      c=sceneConfig(key==='Book'?sceneBy(value):d,key==='Actor'?scope(value):scope(c.actor),c);
+    }else if(key==='Mode'){
+      const old=!sceneDraft&&matchedRow(c);
+      c.mode=value;c.stage=value==='stage'?d.stages[0].name:'';
+      c.focus=value==='sequence'&&old?.steps?old.core:'';c.step=0;
+    }else if(key==='Phase'){
+      c.stage=value;c.step=0;c.focus='';
+    }else if(key==='Pose'){
+      c.keepPose=value==='own';c.random=value==='random';
+      if(!c.keepPose&&!c.random)c.posture=value;
+    }else if(key==='Action'){c.focus=value;c.step=0;}
+    else if(key==='Step')c.step=Number(value);
+    else if(key==='Keep')c.keepPlace=value;
+    else if(key==='extra')c.extra=value;
+    else if(['hands','prop'].includes(key))c.details={...c.details,[key]:value};
+    else if(Object.hasOwn(filters,key))c.influence={...c.influence,[key]:value};
+    normalizeScene(c);
+    if(c.focus!==(sceneDraft||cfg.scene).focus)for(const k of ['hands','prop'])if(c.details?.[k])c.details[k]='*';
+    if(!sceneDraft&&key==='Mode'&&c.mode==='sequence'&&!c.focus)throw Error('当前姿势没有连续动作。请换姿势，或在动作库添加至少两个步骤。');
+    if(sceneDraft||(!validRows(c).length&&['Book','Actor'].includes(key))){sceneDraft=c;side();return;}
+    sceneChange(c);
+  }
+  function advanceScene(delta){
+    const c=sceneDraft||cfg.scene;
+    if(sceneMode(c)==='sequence')changeSceneSetting('Step',c.step+delta);
+    else{
+      const list=sceneBy(c.id).stages;
+      changeSceneSetting('Phase',list[list.findIndex(x=>x.name===c.stage)+delta].name);
+    }
+  }
+  el('Blocks').addEventListener('toggle',e=>{
+    const key=e.target.dataset.panel;
+    if(key&&e.target.isConnected)e.target.open?panels.add(key):panels.delete(key);
+  },true);
+
+  const editingBook=()=>sceneBy((sceneDraft||cfg.scene)?.id)||sceneList()[0];
+  const editingStage=d=>d.stages.find(s=>s.name===(sceneDraft||cfg.scene)?.stage)||d.stages[0];
+  function actionList(){
+    const d=editingBook(),stage=editingStage(d);
+    const item=(a,i,shared=false)=>{
+      const x=SC.resolve(a,sharedActions);
+      return `<div class="rEntry"><div class="rStrip"><strong>${esc(actionLabel(x))}</strong>${x.steps?' · '+x.steps.length+' 步':''}
+        ${btn('actionEdit','编辑',i,'',shared?'data-public="1"':'')}
+        ${shared?btn('usePublic','加入阶段',i):btn('removeAction','移除',i,'ghost danger')}</div><div class="rHint">${esc(x.core)}</div></div>`;
+    };
+    modal('动作库 · '+d.name,`<div class="rLine"><select id="rsEditPhase" aria-label="选择阶段">${d.stages.map(s=>option(s.name,s.name,s===stage)).join('')}</select>${btn('actionEdit','＋ 添加动作','','pri')}</div>
+      <div id="rsLocalRows"></div><details open><summary>公共动作库 · ${sharedActions.length}</summary>
+      <p class="rHint">加入选中阶段后可抽取。编辑公共动作会同步更新引用它的所有场景。</p>
+      ${sharedActions.map((x,i)=>item(x,i,true)).join('')}</details>`);
+    $('#rsEditPhase').onchange=()=>$('#rsLocalRows').innerHTML=d.stages[$('#rsEditPhase').selectedIndex].actions.map((x,i)=>item(x,i)).join('');
+    $('#rsEditPhase').onchange();
+  }
+  const phaseIndex=d=>$('#rsEditPhase')?.selectedIndex??d.stages.indexOf(editingStage(d));
+  function actionEdit(id,shared){
+    const d=editingBook(),idx=phaseIndex(d),stage=d.stages[idx];
+    const old=id!==''?(shared?sharedActions:stage.actions)[Number(id)]:null;
+    if(old?.ref)return actionEdit(String(sharedActions.findIndex(a=>a.name===old.ref)),true);
+    const x=old?SC.resolve(old,sharedActions):{};
+    const field=(k,name,content,rows=1,placeholder='')=>`<label class="f" for="rsa-${k}">${name}</label><textarea id="rsa-${k}" rows="${rows}" placeholder="${esc(placeholder)}">${esc(content||'')}</textarea>`;
+    modal(shared?'编辑公共动作':old?'编辑动作':'添加动作',`
+      ${shared?'<p class="rWarn">修改将同步至引用此公共动作的所有场景。</p>':
+        '<div class="rLine"><select aria-label="加入阶段" id="rsaStage" '+(old?'disabled':'')+'>'+d.stages.map((s,i)=>option(i,d.name+' · '+s.name,i===idx)).join('')+'</select></div>'}
+      <label class="f" for="rsaName">中文名称</label><input id="rsaName" type="text" maxlength="60" value="${esc(x.name)}" placeholder="例如 端杯喝茶" ${shared?'readonly':''}>
+      ${field('core','核心动作 · 英文提示词',x.core,2,'holding teacup, drinking tea')}
+      ${!old?'<label class="rKeep"><input id="rsaPublic" type="checkbox"> 同时加入公共动作库</label>':''}
+      <details class="rvMore"><summary>适用姿势与细节 · 选填</summary>
+        <p class="rHint">每行一种选择。姿势留空表示不限。当前场景的姿势有 ${esc(d.poses.join(' / '))}。</p>
+        ${field('poses','适用姿势',x.poses?.join('\n'),2,'sitting\nstanding')}
+        ${Object.entries(SC.details).map(([k,v])=>field(k,v,x.details?.[k]?.join('\n'),2)).join('')}
+      </details><details class="rvMore" ${x.steps?'open':''}><summary>连续动作 · 至少两步</summary>
+      ${field('steps','每行一步 · 步骤名 | 完整英文动作',x.steps?.map(s=>s.name+' | '+s.core).join('\n'),4,'拿起杯子 | picking up teacup\n喝茶 | sipping tea, holding teacup')}</details>
+      <div class="rLine">${btn('actionList','返回动作库')}${btn('saveAction','保存动作',id,'pri',shared?'data-public="1"':'')}</div>`);
+  }
+  function storeBook(d){
+    sceneBooks=sceneBooks.filter(x=>x.id!==d.id).concat(d);saveWords();side();
+  }
+  function changeAction(a,id=''){
+    const d=clone(editingBook()),j=$('#rsaStage')?.selectedIndex??phaseIndex(d);
+    const stage=d.stages[j];
+    if(!a){
+      if(stage.actions.length<=1)throw Error('每个阶段至少要保留一个动作。');
+      if(!confirm('从当前阶段移除这条动作？公共动作库不受影响。'))return;
+      stage.actions.splice(+id,1);
+    }else{
+      const core=SC.norm(SC.resolve(a,sharedActions).core);
+      if(stage.actions.some((item,i)=>String(i)!==id&&SC.norm(SC.resolve(item,sharedActions).core)===core))throw Error('该阶段已经有这个核心动作。');
+      if(id==='')stage.actions.push(a);else stage.actions[+id]=a;
+    }
+    storeBook(d);actionList();$('#rsEditPhase').selectedIndex=j;$('#rsEditPhase').onchange();
+    el('Error').textContent='已更新「'+stage.name+'」。';el('Error').classList.add('rSuccess');
+  }
+  function saveAction(id,shared){
+    const lines=k=>$('#rsa-'+k).value.split(/\r?\n/).map(v=>v.trim()).filter(Boolean);
+    const raw={name:$('#rsaName').value,core:$('#rsa-core').value,details:{}};
+    if(lines('poses').length)raw.poses=lines('poses');
+    for(const k of Object.keys(SC.details))if(lines(k).length)raw.details[k]=lines(k);
+    if(lines('steps').length)raw.steps=lines('steps').map((line,i)=>{
+      const pos=line.indexOf('|');
+      return pos===-1?{name:'第 '+(i+1)+' 步',core:line}:{name:line.slice(0,pos),core:line.slice(pos+1)};
+    });
+    const a=SC.action(raw,'动作',sharedActions,true);
+    if(shared){
+      sharedActions[+id]=a;saveWords();side();actionList();
+    }else if($('#rsaPublic')?.checked){
+      if(sharedActions.some(x=>x.name===a.name))throw Error('该公共名称已存在，请从动作库加入。');
+      sharedActions.push(a);
+      try{changeAction({ref:a.name});}catch(e){sharedActions.pop();throw e;}
+    }else changeAction(a,id);
+  }
+
   function stageField(stage,open=false){
     return `<details class="rEntry rStageField" ${open?'open':''}>
       <summary>${esc(stage.name||'新阶段')}<span>${stage.actions.length} 个动作</span></summary>
       <div class="rLine"><input aria-label="阶段名称" type="text" maxlength="32" value="${esc(stage.name)}" placeholder="阶段名，如用餐">${btn('dropStage','移除','','ghost')}</div>
-      <textarea rows="4" aria-label="阶段动作" spellcheck="false" placeholder="每行一个动作，如&#10;holding teacup, drinking tea">${esc(stage.actions.join('\n'))}</textarea></details>`;
+      <textarea rows="4" aria-label="阶段动作" spellcheck="false" placeholder="每行一个动作，如&#10;holding teacup, drinking tea">${esc(stage.actions.map(SC.line).join('\n'))}</textarea></details>`;
   }
   function editScene(id){
-    const actor=$('#rvActor')?.value||cfg.scene?.actor;
+    const c=sceneDraft||cfg.scene,actor=c?.actor;
     const d=sceneBy(id)||{name:'',place:'',poses:[],stages:[{name:'日常',actions:[]}]};
-    const phase=$('#rvPhases')?chosenStage():cfg.scene?.stage;
-    const active=Math.max(0,d.stages.findIndex(x=>x.name===phase));
-    const keepSelection=id&&$('#rvPhases')?{stage:phase,pose:$('#rvPose').value,keep:$('#rvKeepPlace').checked}:null;
+    const active=Math.max(0,d.stages.findIndex(x=>x.name===c?.stage));
     modal(id?'编辑场景与动作':'新建场景',`<label class="f" for="rvSceneName">场景名</label>
       <input id="rvSceneName" type="text" maxlength="40" placeholder="例如 海边野餐" value="${esc(d.name)}">
       <details class="rvMore" id="rvPlaceInfo" ${id?'':'open'}>
@@ -2668,12 +2929,12 @@ const rollUI = (()=>{
       <textarea rows="2" id="rvPoses" spellcheck="false" placeholder="sitting on blanket">${esc(d.poses.join('\n'))}</textarea>
       </details>
       <div class="rStrip"><strong>分阶段编辑动作</strong>${btn('newStage','＋ 阶段')}</div>
-      <div class="rHint">每行一个动作，搭配的道具写在同一行。自由抽会合并所有阶段。</div>
+      <div class="rHint">每行一组英文动作，@名称 引用公共动作。改写核心行会变成简单动作，编辑细节和步骤请用「动作库」。</div>
       <div id="rvStages">${d.stages.map((x,i)=>stageField(x,i===active)).join('')}</div>
       <div class="rLine rvSaveBar">${btn('scenes','返回',id)}${btn('saveScene','保存场景',id,'pri')}</div>`);
     const stages=$('#rvStages');
     stages.dataset.actor=actor||'';
-    stages.selection=keepSelection;
+
     stages.oninput=e=>{
       const field=e.target.closest('.rStageField');
       if(!field)return;
@@ -2686,60 +2947,19 @@ const rollUI = (()=>{
     const name=$('#rvSceneName').value.trim(),place=$('#rvPlace').value.trim();
     const lines=t=>distinct(t.value.split(/\r?\n/).map(v=>v.trim()).filter(Boolean));
     const poses=lines($('#rvPoses')),stages=Array.from(dlg.querySelectorAll('.rStageField'),node=>({
-      name:node.querySelector('input').value.trim(),actions:lines(node.querySelector('textarea'))
+      name:node.querySelector('input').value.trim(),actions:lines(node.querySelector('textarea')).map(line=>{
+        const known=sceneBy(id)?.stages.flatMap(st=>st.actions).find(a=>SC.line(a)===line);
+        return known||SC.action(line.startsWith('@')?{ref:line.slice(1)}:line,'动作',sharedActions);
+      })
     }));
     if(!name||sceneList().some(d=>d.id!==id&&d.name===name))throw Error('请填写不重复的场景名。');
     if(!poses.length){$('#rvPlaceInfo').open=true;$('#rvPoses').focus();throw Error('请至少填写一种姿势。');}
     if(!stages.length||stages.some(x=>!x.name||!x.actions.length)||new Set(stages.map(x=>x.name)).size!==stages.length)throw Error('请检查各阶段名称是否非空且唯一，每个阶段至少要有一个动作。');
-    if([...poses,...stages.flatMap(x=>x.actions)].some(text=>!split(text).length||text.length>600))throw Error('每行需要有效的提示词，最多 600 字。');
+    if([place,...poses].some(x=>/[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(x)))throw Error('地点和姿势请使用英文提示词。');
+    if(poses.some(text=>!split(text).length||text.length>600))throw Error('每行需要有效的提示词，最多 600 字。');
     const d={id:id||uid(),name,place,poses,stages};
     sceneBooks=sceneBooks.filter(x=>x.id!==id).concat(d);
-    const selection=$('#rvStages').selection;
-    if(selection&&Number(selection.pose)>=poses.length)selection.pose='0';
-    saveWords();side();setupScene(d.id,$('#rvStages').dataset.actor,selection);
-  }
-  function sceneChange(c,prepare){
-    if(computing)throw Error('请等上次搭配完成再切换场景。');
-    const hand=child(c.action);
-    if(!hand||locked(parent(c.action),hand))throw Error('请先解锁该角色的动作和手部。');
-    const prev=checkpoint();
-    let cols,targets;
-    try{
-      cfg.scene=c;
-      prepare?.();
-      targets=rollTargets('');
-      cols=draw(targets,cfg.multi?cfg.count:1);
-    }catch(e){
-      restoreState(prev);throw e;
-    }
-    commit(prev);dlg.close();
-    setRoll(cols,targets,sceneTitle(c));
-  }
-  function applyScene(){
-    const d=sceneBy($('#rvScene').value),p=scope($('#rvActor').value);
-    const place=sceneSlot(scopes()[0],'场景','地点'),pose=sceneSlot(p,'动作','姿势'),hand=sceneSlot(p,'动作','手部');
-    if(!hand)throw Error('需要当前角色的「动作 / 手部」子分类。');
-    const mode=$('#rvPose').value,keepPlace=$('#rvKeepPlace').checked,keepPose=mode==='own';
-    const c={id:d.id,actor:p.id,stage:chosenStage(),keepPose,keepPlace,random:mode==='random',
-      place:place?.id,pose:pose?.id,action:hand.id};
-    sceneChange(c,()=>{
-      hand.on=true;
-      if(!keepPlace&&!protectedSlot(place)){place.on=true;place.tags=split(d.place);}
-      if(!keepPose&&!protectedSlot(pose)){
-        pose.on=true;
-        if(!c.random)pose.tags=split(d.poses[Number(mode)]);
-      }
-      if(keepPose&&pose&&!protectedSlot(pose)&&hasFixedPose(p))pose.on=false;
-    });
-  }
-  function rollTargets(id){
-    const c=cfg.scene;
-    return active().filter(({b,s})=>{
-      if(locked(b,s))return false;
-      if(!c)return !id||id===b.id||id===s.id;
-      if(!id)return sceneTarget(s);
-      return (id===b.id||id===s.id)&&(!linked(s)||sceneTarget(s));
-    });
+    saveWords();side();setupScene(d.id,$('#rvStages').dataset.actor);
   }
   function setRoll(cols,targets,name){
     columns=cols;mobileIndex=0;
@@ -2863,10 +3083,9 @@ const rollUI = (()=>{
       for(let i=0;i<24&&options.length;i++){
         const pick=randomItem(options);
         options.splice(options.indexOf(pick),1);
-        const bundle=sceneTarget(s);
-        const tags=bundle?sceneTags(s,pick.text,used.concat(s.pins)):allowed(split(pick.text),used.concat(s.pins));
+        const tags=allowed(split(pick.text),used.concat(s.pins));
         if(!tags?.length)continue;
-        const rest=!bundle&&s.count>1?pool.filter(w=>w!==pick):[];
+        const rest=s.count>1?pool.filter(w=>w!==pick):[];
         for(let n=1;n<s.count&&rest.length;n++){
           const extra=randomItem(rest);
           rest.splice(rest.indexOf(extra),1);
@@ -2879,18 +3098,20 @@ const rollUI = (()=>{
       if(issues.length<start)tried.clear();
     }
   }
-  const poolFor=(b,s)=>sceneTarget(s)?scenePool(s):library(b,s).filter(w=>!w.ban&&s.sources.includes(w.src));
+  const poolFor=(b,s)=>sceneTarget(s)?[]:library(b,s).filter(w=>!w.ban&&s.sources.includes(w.src));
   function draw(targets,count){
-    const slots=targets.map(t=>({...t,pool:poolFor(t.b,t.s)}));
+    const slots=targets.filter(t=>!sceneTarget(t.s)).map(t=>({...t,pool:poolFor(t.b,t.s)}));
     const touched=new Set(targets.map(t=>t.s.id)),result=[];
     for(let i=0;i<count;i++){
       const col=values(),taken=new Map(scopes().map(p=>[p.id,fixedTags(p)]));
       for(const {p,s} of active()) taken.get(p.id).push(...(touched.has(s.id)?s.pins:s.tags));
+      const action=cfg.scene?drawScene(cfg.scene,col,taken,touched,result):null;
       for(const {p,s,pool} of slots){
         const used=taken.get(p.id),fresh=[];
-        if(sceneTarget(s)){
-          const tags=chooseScene(s,pool,used,result);
-          used.push(...tags);col[s.id]=mergePins(s,tags);continue;
+        const follow=followKey(s);
+        if(follow){
+          const tags=drawFollow(follow,action,s,used);
+          if(tags){used.push(...tags);col[s.id]=tags;continue;}
         }
         let options=pool.map(w=>({...w,tags:split(w.text)}));
         for(let j=0;j<s.count;j++){
@@ -2906,7 +3127,7 @@ const rollUI = (()=>{
         col[s.id]=fresh.length?mergePins(s,fresh):mergePins(s,allowed(s.tags,used));
         if(!fresh.length)used.push(...col[s.id]);
       }
-      resolveConflicts(col,slots);
+      resolveConflicts(col,slots.filter(t=>!followKey(t.s)));
       result.push(col);
     }
     return result;
@@ -2973,6 +3194,12 @@ const rollUI = (()=>{
     const b=block(id),s=child(id);
     const targets=active().filter(t=>(!id||t.b===b||t.s===s)&&col[t.s.id]&&!locked(t.b,t.s));
     if(!targets.length)return message('这些槽位已锁定或不在当前方案中，请先解锁或启用。',true);
+    if(cfg.scene){
+      const v=values();
+      for(const {s} of targets)v[s.id]=candidateTags(s,col[s.id]);
+      const match=matchedRow(cfg.scene,v);
+      if(match&&!SC.fits(match,fullPose(cfg.scene,v)))return message('姿势和动作不匹配，请一起采用或先调整姿势。',true);
+    }
     commit();setValues(col,targets,freeze&&!b);
     if(b&&freeze)b.lock=true;
     finish();message(freeze?'已继承并锁定，其他槽位可以继续 Roll。':'已应用候选，固定区和锁定项保持不变。');
@@ -3017,6 +3244,21 @@ const rollUI = (()=>{
   }
   async function roll(id='',fast=false){
     if(computing)return;
+    if(sceneDraft&&!id&&!fast){
+      try{sceneChange(clone(sceneDraft));}catch(e){fail(e);}
+      return;
+    }
+    if(cfg.scene&&!id){
+      const plan=scenePlan(cfg.scene);
+      if(plan.step){
+        try{changeSceneSetting('Step',(cfg.scene.step+1)%plan.step);}catch(e){fail(e);}
+        return;
+      }
+      if(!plan.varying){
+        panels.add('options');side();$('#rScenePanel').scrollIntoView({block:'nearest'});
+        return message('已指定动作。开启随机细节，或把动作切回「随机动作」。');
+      }
+    }
     const targets=rollTargets(id);
     if(!targets.length)return message('没有可以重抽的槽位，请先启用或解锁。',true);
     const n=fast||!cfg.multi?1:cfg.count;
@@ -3080,9 +3322,8 @@ const rollUI = (()=>{
   });
   fixedResize?.observe(el('Blocks'));
   function side(){
-    const c=cfg.scene;
-    if(c&&(!sceneBy(c.id)||!scope(c.actor)||!child(c.action)))delete cfg.scene;
-    else if(c?.stage&&!sceneBy(c.id).stages.some(x=>x.name===c.stage))c.stage='';
+    if(cfg.scene&&!normalizeScene(cfg.scene))delete cfg.scene;
+    if(sceneDraft&&!normalizeScene(sceneDraft))sceneDraft=null;
     const mode=cfg.scene?'local':cfg.mode;
     el('Blocks').innerHTML=guide()+sceneCard()+scopes().map((p,i)=>`<section>
       <div class="rWho"><strong data-tip="${i?'Character Prompt 单独描述这个角色的外貌、表情和动作':'Base Prompt 描述整体画面，包括画风、场景和镜头'}">${heading(p)}</strong>
@@ -3098,13 +3339,14 @@ const rollUI = (()=>{
     el('Mode').disabled=!!cfg.scene;
     document.body.classList.toggle('localRoll',mode==='local');
     $('#openApi').title=mode==='local'?'本地 Roll 无需 API，仅使用 AI 功能时需要设置':'配置文本模型和密钥';
-    el('Again').textContent=(cfg.scene?'再'+sceneButton(cfg.scene.random):mode==='smart'?'AI 再搭配':'再 Roll')+' · '+(cfg.multi?cfg.count:1)+' 套';
+    const sceneLabel=sceneDraft?tr('应用场景','Apply scene'):cfg.scene?scenePlan(cfg.scene).label:'';
+    el('Again').textContent=sceneLabel||(mode==='smart'?'AI 再搭配':'再 Roll')+' · '+(cfg.multi?cfg.count:1)+' 套';
     el('AgainUndo').disabled=!past.length;
     el('Margin').hidden=mode==='local';
     el('Margin').innerHTML=mode==='expand'?'本地抽取，需要新词时 '+btn('expandPicker','AI 扩充词库'):'每次 Roll 将通过文本 API 发送含固定词的提示词，可能收费。';
     el('Count').value=cfg.multi?String(cfg.count):'1';
     el('Undo').disabled=!past.length;el('Redo').disabled=!future.length;
-    el('Run').innerHTML=icon('dice')+'　'+(cfg.scene?sceneButton(cfg.scene.random):mode==='smart'?'AI 搭配':'ROLL')+'　·　'+(cfg.multi?cfg.count:1)+' 套';
+    el('Run').innerHTML=icon('dice')+'　'+(sceneLabel||(mode==='smart'?'AI 搭配':'ROLL')+'　·　'+(cfg.multi?cfg.count:1)+' 套');
     if(quick.open)paintQuick();
   }
   function preview(){
@@ -3181,7 +3423,7 @@ const rollUI = (()=>{
     el('Batch').hidden=page!=='board';
     el('Task').hidden=!pending&&(page!=='photos'||!el('TaskName').textContent);
     mobileIndex=Math.max(0,Math.min(mobileIndex,columns.length-1));
-    area.innerHTML=page==='log'?logView():page==='photos'?images():matrix();
+    area.innerHTML=page==='log'?logView():page==='photos'?images():page==='series'?seriesView():matrix();
     const table=area.querySelector('.rMatrix');if(table){table.scrollLeft=x;table.scrollTop=y;}
     selection();
   }
@@ -3311,114 +3553,69 @@ ${JSON.stringify(wordExample,null,2).replace(/^/gm,'    ')}
 5. 词库存于当前浏览器。展开「导入格式 / 导出词库」可导出全部个人词条备份。外部 AI 只需提供 JSON，由使用者在网页确认导入。
 `;
   }
-  const sceneSample={scenes:[
-    {name:'餐厅用餐',stages:[{name:'用餐',actions:['holding sandwich, taking a bite','lifting teacup, sipping tea']}]},
-    {name:'海边野餐',place:'beach, picnic blanket, picnic basket',poses:['sitting on blanket','sitting, legs stretched out'],
-      stages:[{name:'野餐',actions:['holding rice ball, eating','holding lemonade, drinking through straw']},
-        {name:'休息',actions:['holding sun hat, looking at sea','reading book, holding book']}]}
-  ]};
-  const sceneRequest='为餐厅用餐的「用餐」阶段补充 8 组适合坐着的动作，包含拿起茶杯和品尝不同食物。';
+  const sceneSample={
+    sharedActions:[{name:'小口喝水',core:'sipping water, holding water glass',details:{gaze:['looking down','looking at glass']}}],
+    scenes:[{name:'餐厅用餐',stages:[{name:'用餐',actions:[
+      {name:'品尝布丁',core:'eating pudding, holding spoon',poses:['sitting'],
+        details:{prop:['caramel pudding','milk pudding'],expression:['gentle smile','happy']},
+        steps:[{name:'舀起布丁',core:'scooping pudding with spoon'},{name:'品尝',core:'eating pudding from spoon'}]},
+      {ref:'小口喝水'}]}]}]
+  };
+  const sceneRequest='例：为当前场景补充 8 组坐姿动作，还需要手部细节和连续步骤。';
   function sceneGuide(brief){
-    return `# Prompt Roll 场景联动导入说明
+    const d=sceneBy($('#rvGuideBook')?.value)||editingBook();
+    const example={scenes:[{name:d.name,stages:[{name:editingStage(d).name,actions:[{
+      name:'动作中文名',core:'english action tags',poses:[d.poses[0]],details:{gaze:['looking down','looking away']},
+      steps:[{name:'第一步',core:'first action'},{name:'第二步',core:'second action'}]
+    }]}]}]};
+    const names=d.stages.map(s=>s.name+' · '+s.actions.map(a=>SC.resolve(a,sharedActions).name).join('、')).join('\n');
+    return `# Prompt Roll 场景库
 
-## 本次需求
+${brief.trim()||'请为「'+d.name+'」补充 8 个不同的动作，给其中两个动作设计连续步骤。'}
 
-${brief.trim()||sceneRequest}
+当前场景「${d.name}」，姿势可选 ${d.poses.join(' / ')}。
+已收录的阶段和动作，避免重复
+${names}
+可引用的公共动作有 ${sharedActions.map(x=>x.name).join('、')}。
 
-请按需求创建或扩充联动场景。只返回一个合法的 UTF-8 JSON 对象，顶层为 scenes 数组。不要混入普通词库 items、Markdown 围栏和解释。
-
-## 现有场景和阶段
-
-${sceneList().map(d=>'- '+d.name+' / '+d.stages.map(x=>x.name).join('、')).join('\n')}
-
-## 格式和联动规则
-
-1. 每个场景写一个对象。name 为场景名，最多 40 字。新场景提供 place 地点英文提示词、poses 姿势数组和 stages 阶段数组。place 可留空沿用已有地点。poses 至少一种，第一种为默认固定姿势，其余可手选或随机。
-2. stages 中每项含 name 阶段名（最多 32 字）与非空 actions 数组。只有一个阶段也可以。自由抽会合并各阶段去重，按阶段抽只使用该阶段。不要再建一个「自由抽」阶段。
-3. 每个 actions 字符串是一组同时出现的英文动作和道具，英文逗号分隔。喝茶和吃饭分两条。每组不超过 600 字，应适配场景里的姿势。不要塞入场景、姿势、角色外貌、画师、质量词、UC 或随机语法。
-4. 补充已有场景时沿用原名，只需提供 name 和 stages。名称一致时保留原地点，只追加新姿势、阶段和动作，同一阶段重复动作跳过。一次最多 150 个场景，文件不超过 5 MB。
-5. 示例同时演示扩充和新建，请只生成用户要求的部分。不要索取密钥。
-
-## JSON 示例
-
-${JSON.stringify(sceneSample,null,2).replace(/^/gm,'    ')}
-
-## 导入与使用
-
-在 Roll → 词库中点「粘贴导入」或「导入文件」，预览后确认。在「场景联动」选场景和阶段，点「抽动作」。需要改角色或坐姿时，展开「角色与姿势」。导入只更新场景库，不替换当前组合或自动生图。备份请点「场景联动 → 管理场景库 → 导出场景库」。
-`;
-  }
-  function prepareScenes(data){
-    if('items' in data)throw Error('请把 scenes 和 items 分成两个 JSON 分别导入。');
-    if(!Array.isArray(data.scenes)||!data.scenes.length||data.scenes.length>150)throw Error('scenes 需要 1–150 个场景。');
-    const groups=[],seen=new Set();
-    let count=0,duplicates=0;
-    const text=(v,n,label)=>{
-      if(typeof v!=='string'||!v.trim()||v.trim().length>n||/[\r\n]/.test(v.trim())||!split(v.trim()).length)
-        throw Error(label+' 需要 1–'+n+' 字的单行文本。');
-      return v.trim();
-    };
-    function append(list,items,label){
-      if(!Array.isArray(items)||!items.length)throw Error(label+' 需要非空数组。');
-      const known=new Set(list.map(norm)),added=[];
-      for(const item of items){
-        const v=text(item,600,label),key=norm(v);
-        if(known.has(key)){duplicates++;continue;}
-        known.add(key);added.push(v);list.push(v);count++;
-      }
-      return added;
-    }
-    const existing=new Map(sceneList().map(d=>[d.name,d]));
-    for(const row of data.scenes){
-      const name=text(row?.name,40,'场景 name');
-      if(seen.has(name))throw Error('请合并同名场景「'+name+'」后重试。');
-      seen.add(name);
-      const old=existing.get(name);
-      const place=row.place===undefined||row.place===''?'':text(row.place,600,name+' / place');
-      const d=old?clone(old):{id:uid(),name,place,poses:[],stages:[]};
-      const poses=old&&row.poses===undefined?[]:append(d.poses,row.poses,name+' / poses');
-      const stages=[],byName=new Map(d.stages.map(x=>[x.name,x]));
-      if(!Array.isArray(row.stages)||!row.stages.length)throw Error(name+' / stages 需要非空数组。');
-      for(const stage of row.stages){
-        const label=text(stage?.name,32,name+' / 阶段名称');
-        if(!byName.has(label)){
-          const part={name:label,actions:[]};
-          d.stages.push(part);byName.set(label,part);
-        }
-        const actions=append(byName.get(label).actions,stage.actions,name+' / '+label+' / actions');
-        if(actions.length)stages.push({name:label,actions});
-      }
-      if(poses.length||stages.length)groups.push({d,merge:!!old,poses,stages});
-    }
-    if(!count)throw Error('场景姿势和动作均已存在，未修改场景库。');
-    return {groups,count,duplicates};
+只返回一个合法 JSON 对象，根字段 scenes 为数组。不要添加解释、围栏或 items。
+沿用场景名和阶段名，补充时只写 name、stages。新场景另填英文 place 和非空 poses 数组。没有阶段就用一个「日常」。
+每个动作写中文 name 和完整的英文 core。poses 可选，写适用姿势，如 ["sitting"]。省略表示不限。旧版英文动作字符串也可使用。
+细节 details 只写相关的 hands、prop、gaze、expression、camera、light，各为英文备选数组。每次每类只选一项。核心道具放在 core，不把姿势、画师、外貌或 UC 混入动作。
+连续动作使用 steps，至少两步，每步写 name 和能独立使用的英文 core。普通动作省略 steps。
+公共动作在顶层 sharedActions 定义一次，用 {"ref":"公共动作名"} 加入指定阶段。只需专属动作时省略 sharedActions。
+示例仅演示结构，按本次需求生成
+${JSON.stringify(example,null,2)}`;
   }
   function previewScenes(data){
-    const {groups,count,duplicates}=prepareScenes(data),area=$('#rvReview');
+    const {groups,count,duplicates,additions}=SC.plan(data,sceneList(),sharedActions,uid),area=$('#rvReview');
     el('Error').textContent='';
-    area.innerHTML=`<p class="rGood">场景联动 · ${groups.length} 个场景 · 新增 ${count} 条姿势或动作 · 跳过重复 ${duplicates} 条</p>
-      <p class="rHint">同名场景保留原地点，仅追加以下内容。不会改变当前提示词。</p>
+    const list=a=>esc(typeof a==='string'?a:a.ref?'公共 · '+a.ref:a.name+' · '+a.core+(a.steps?' · '+a.steps.length+' 步':''));
+    area.innerHTML=`<p class="rGood">场景联动 · ${groups.length} 个场景 · 新增或补全 ${count} 条 · 跳过重复 ${duplicates} 条</p>
+      <p class="rHint">同名场景保留原地点，追加姿势和动作。可为旧版纯文本动作补全细节。不改变当前提示词。</p>
+      ${additions.length?'<p>新增公共动作 · '+additions.map(list).join('、')+'</p>':''}
       ${groups.map(({d,merge,poses,stages},i)=>`<details class="rEntry" ${i?'':'open'}><summary>${merge?'扩充':'新建'} · ${esc(d.name)}</summary>
         <p>地点 · ${esc(d.place||'沿用当前地点')}</p>
         ${poses.length?'<p>姿势 · '+esc(poses.join(' / '))+'</p>':''}
-        ${stages.map(x=>`<strong>${esc(x.name)} · ${x.actions.length} 条</strong><ol>${x.actions.slice(0,50).map(a=>'<li>'+esc(a)+'</li>').join('')}</ol>${x.actions.length>50?'仅预览前 50 条':''}`).join('')}</details>`).join('')}
+        ${stages.map(x=>`<strong>${esc(x.name)} · ${x.actions.length} 条</strong><ol>${x.actions.slice(0,50).map(a=>'<li>'+list(a)+'</li>').join('')}</ol>${x.actions.length>50?'仅预览前 50 条':''}`).join('')}</details>`).join('')}
       <div class="rLine"><button id="rvApplyScenes" class="btn sm pri">确认导入场景</button></div>`;
     $('#rvApplyScenes').onclick=()=>{
       const updated=new Set(groups.map(g=>g.d.id));
       sceneBooks=sceneBooks.filter(d=>!updated.has(d.id)).concat(groups.map(g=>g.d));
-      saveWords();side();
-      if(scopes().length>1)setupScene(groups[0].d.id);
-      else openLibrary();
-      el('Error').classList.add('rSuccess');
-      el('Error').textContent='场景库已更新 · 新增 '+count+' 条。';
+      sharedActions.push(...additions);
+      saveWords();side();dlg.close();
+      if(scopes()[1]&&groups.length)setupScene(groups[0].d.id);
+      message('场景库已更新 · 新增或补全 '+count+' 条。');
     };
     area.scrollIntoView({block:'nearest'});
   }
 
   function guideDialog(scenes=false){
-    modal('给 AI 的说明书',`<p class="rGuide">填好需求，复制给其他 AI，再把它返回的 JSON 粘贴回来。说明只包含你的需求、分类或场景与阶段名称、规则和示例，不读取固定词或密钥。</p>
+    modal('给 AI 的说明书',`<p class="rGuide">填好需求，复制给其他 AI，再把它返回的 JSON 粘贴回来。场景说明附上所选场景的姿势、阶段、动作名和公共动作名。不会自动发送，不包含固定区或密钥。</p>
       <label class="f" for="rvGuideType">导入类型</label>
       <select id="rvGuideType">${option('words','普通词库 · items',!scenes)}${option('scenes','场景联动 · scenes',scenes)}</select>
+      <div id="rvGuideSelect"><label class="f" for="rvGuideBook">选择要补充的场景</label>
+      <select id="rvGuideBook">${sceneList().map(x=>option(x.id,x.name,x===editingBook())).join('')}</select></div>
       <label class="f" for="rvBrief">想让 AI 补充什么？</label>
       <textarea id="rvBrief" rows="2" placeholder="${esc(wordRequest)}"></textarea>
       <div class="rLine">${btn('copyGuide','复制说明书','','pri')}${btn('downloadGuide','下载说明书')}${btn('wordSample','下载 JSON 示例')}</div>
@@ -3426,9 +3623,10 @@ ${JSON.stringify(sceneSample,null,2).replace(/^/gm,'    ')}
       <label class="f" for="rvGuide">发给 AI 的内容 · 需求留空时使用示例</label>
       <textarea id="rvGuide" readonly spellcheck="false"></textarea>
       <div class="rLine">${btn('pasteWords','粘贴导入')}${btn('library','返回词库',viewing?.id)}</div>`);
-    $('#rvGuideType').onchange=$('#rvBrief').oninput=()=>{
+    $('#rvGuideBook').onchange=$('#rvGuideType').onchange=$('#rvBrief').oninput=()=>{
       $('#rvCopied').textContent='';
       const scene=$('#rvGuideType').value==='scenes';
+      $('#rvGuideSelect').hidden=!scene;
       $('#rvBrief').placeholder=scene?sceneRequest:wordRequest;
       $('#rvGuide').value=(scene?sceneGuide:wordGuide)($('#rvBrief').value);
     };
@@ -3715,16 +3913,27 @@ ${JSON.stringify(sceneSample,null,2).replace(/^/gm,'    ')}
     const b=block(id),s=child(id),p=scope(id),w=wordRows[+id];
     const close=()=>{dlg.close();finish();};
     switch(a){
-      case 'scenes':setupScene(id||undefined,$('#rvStages')?.dataset.actor||undefined,$('#rvStages')?.selection);break;
+      case 'scenes':setupScene(id||undefined,$('#rvStages')?.dataset.actor||undefined);break;
+      case 'discardScene':sceneDraft=null;side();break;
+      case 'lang':english=!english;LS.set('pa.roll.scenes.en',english);side();break;
+      case 'sceneMode':changeSceneSetting('Mode',id);break;
+      case 'advance':advanceScene(Number(id));break;
+      case 'actionList':actionList();break;
+      case 'actionEdit':actionEdit(id,!!t.dataset.public);break;
+      case 'saveAction':saveAction(id,!!t.dataset.public);break;
+      case 'removeAction':changeAction(null,id);break;
+      case 'usePublic':changeAction({ref:sharedActions[+id].name});break;
+      case 'newStory':case 'renameStory':case 'storyOn':case 'dropStory':case 'frame':case 'dropFrame':case 'resumeFrame':
+        await storyAction(a,id,i);break;
       case 'editScene':editScene(id);break;
       case 'saveScene':saveScene(id);break;
       case 'newStage':
         $('#rvStages').insertAdjacentHTML('beforeend',stageField({name:'',actions:[]},true));
         $('#rvStages').lastElementChild.querySelector('input').focus();break;
       case 'dropStage':t.closest('.rStageField').remove();break;
-      case 'applyScene':applyScene();break;
+      case 'applyScene':sceneChange(clone(sceneDraft));break;
       case 'exitScene':
-        commit();delete cfg.scene;close();message('已退出联动，保留当前词，恢复普通 Roll。');break;
+        commit();delete cfg.scene;sceneDraft=null;close();message('已退出联动，保留当前词，恢复普通 Roll。');break;
       case 'expand': opened.has(id)?opened.delete(id):opened.add(id);side();break;
       case 'detail':expanded.has(id)?expanded.delete(id):expanded.add(id);display();break;
       case 'roll':case 'quick':await roll(id,a==='quick');break;
@@ -3886,7 +4095,7 @@ ${JSON.stringify(sceneSample,null,2).replace(/^/gm,'    ')}
       }
       case 'guide':guideDialog();break;
       case 'sceneGuide':guideDialog(true);break;
-      case 'exportScenes':download('roll-scenes.json',JSON.stringify({scenes:sceneList().map(({name,place,poses,stages})=>({name,place,poses,stages}))},null,2));break;
+      case 'exportScenes':download('roll-scenes.json',JSON.stringify({sharedActions,scenes:sceneList().map(({name,place,poses,stages})=>({name,place,poses,stages}))},null,2));break;
       case 'copyGuide':await copyGuide();break;
       case 'downloadGuide':download($('#rvGuideType').value==='scenes'?'ROLL_SCENE_GUIDE.md':'ROLL_AI_GUIDE.md',$('#rvGuide').value,'text/markdown;charset=utf-8');break;
       case 'wordSample':{
@@ -3915,7 +4124,7 @@ ${JSON.stringify(sceneSample,null,2).replace(/^/gm,'    ')}
       case 'loadPreset':{
         if(!confirm('载入完整方案会替换当前固定区、UC、画师串和角色。请确认已经保存需要的内容。'))return;
         const item=clone(saves.find(rec=>rec.id===id));
-        cfg=item.cfg;columns=item.columns;mobileIndex=0;past=[];future=[];picked.clear();page='board';close();break;
+        sceneDraft=null;cfg=item.cfg;columns=item.columns;mobileIndex=0;past=[];future=[];picked.clear();page='board';close();break;
       }
       case 'openPhoto':$('#nZoom img').src=photos[+id].url;nai('Zoom').showModal();break;
       case 'photoPrompt':await sendToNai(photos[+id].p,'photo');break;
@@ -3940,15 +4149,21 @@ ${JSON.stringify(sceneSample,null,2).replace(/^/gm,'    ')}
   };
   el('Blocks').onchange=e=>{
     const t=e.target,{kind,enable}=t.dataset;
-    if(t.id==='rSceneStage'){
-      try{sceneChange({...cfg.scene,stage:t.value});}
-      catch(err){t.value=cfg.scene.stage;fail(err);}
+    if(t.dataset.scene||t.dataset.extra){
+      try{
+        if(t.dataset.extra)changeSceneSetting('extra',Array.from(el('Blocks').querySelectorAll('[data-extra]:checked'),x=>x.dataset.extra));
+        else changeSceneSetting(t.dataset.scene,t.type==='checkbox'?t.checked:t.value);
+      }catch(err){side();fail(err);}
       return;
     }
     if(kind)scope(kind).kind=t.value;
     else if(t.id==='rAuto')cfg.autoCount=t.checked;
     else if(enable){
       const s=child(enable);commit();s.on=t.checked;
+      if(!s.on&&cfg.scene){
+        cfg.scene.extra=(cfg.scene.extra||[]).filter(k=>k!==s.id);
+        for(const k of Object.keys(cfg.scene.influence||{}))if(detailSlot(k,cfg.scene)===s)delete cfg.scene.influence[k];
+      }
       if(s.on&&!s.tags.length){
         const target=active().filter(x=>x.s===s);
         const cols=draw(target,Math.max(columns.length,1));
@@ -4013,6 +4228,7 @@ ${JSON.stringify(sceneSample,null,2).replace(/^/gm,'    ')}
   el('Tabs').onclick=e=>{if(e.target.dataset.page){page=e.target.dataset.page;display();el('Display').scrollTop=0;}};
   el('Jump').onclick=()=>el('Output').scrollIntoView();
   el('Display').onchange=e=>{
+    if(e.target.id==='rsStories'){browseStory=e.target.value;display();return;}
     if(e.target.dataset.pickcol==null)return;
     const i=+e.target.dataset.pickcol;
     if(e.target.checked)picked.add(i);else picked.delete(i);selection();
@@ -4035,6 +4251,112 @@ ${JSON.stringify(sceneSample,null,2).replace(/^/gm,'    ')}
     if(k==='z'||k==='y'){e.preventDefault();if(k==='y'||e.shiftKey)restore(future,past);else restore(past,future);}
   });
 
+  // 系列只保存工作台状态和白名单参数，不保存账号、密钥或图片原件。
+  let stories={active:'',books:[]},browseStory='';
+  const storyBy=id=>stories.books.find(r=>r.id===id);
+  const currentStory=()=>storyBy(stories.active);
+  function saveStories(){
+    save('series',stories);storyTab();
+  }
+  function storyTab(){
+    const tab=$('#rSeriesTab');
+    tab.textContent=currentStory()?'系列 · '+currentStory().frames.length:'系列';
+    tab.title=currentStory()?'正在记录 · '+currentStory().name:'创建连续画面系列';
+  }
+  function captureFrame(col){
+    const snapshot=clone(cfg),v=projected(col);
+    for(const who of snapshot.scopes)for(const b of who.blocks)for(const s of b.subs||[]){
+      if(v[s.id]){s.tags=v[s.id].slice();s.origin=0;}
+    }
+    const c=cfg.scene,book=currentStory(),row=c&&matchedRow(c,v);
+    return {id:uid(),ts:Date.now(),story:book?.id,parent:book?.cursor||'',cfg:snapshot,
+      title:c?sceneTitle(c)+' · '+(row?stepOf(c,row).name:v[c.action]?.join(', ')||'自定义动作'):'当前组合'};
+  }
+  async function thumbnail(url){
+    try{
+      const img=new Image();img.src=url;await img.decode();
+      const canvas=document.createElement('canvas'),scale=Math.min(1,220/Math.max(img.width,img.height));
+      canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));
+      canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
+      return canvas.toDataURL('image/jpeg',.77);
+    }catch{return '';}
+  }
+  function addFrame(book,frame,p,thumb=''){
+    if(!book||!storyBy(book.id)||book.frames.some(x=>x.id===frame.id))return;
+    const params=Object.fromEntries(naiFields.map(k=>[k,p[k]]));
+    const saved={...frame,story:book.id,p:clone({...params,manual:p.manual,alpha:p.alpha,furry:p.furry,
+      base:p.base,negative:p.negative,characters:p.characters.map(({prompt,negative,x,y})=>({prompt,negative,x,y}))}),thumb};
+    book.frames.push(saved);book.cursor=saved.id;saveStories();
+  }
+  function saveCurrentFrame(){
+    const book=currentStory();
+    if(!book)throw Error('请先创建或开始记录一个系列。');
+    const opts=rollDefaults(),seed=opts.seed===''?crypto.getRandomValues(new Uint32Array(1))[0]:opts.seed;
+    const p=imageParams(assemble(),opts,seed);
+    checkNai(p);
+    addFrame(book,captureFrame(),p);
+    if(opts.seed===''){nai('Seed').value=seed;updateNai();}
+    display();message('已保存当前画面 · Seed '+seed+'，没有提交生图。');
+  }
+  function seriesView(){
+    const book=storyBy(browseStory)||currentStory()||stories.books[0],record=book&&book===currentStory();
+    const list=stories.books.map(x=>option(x.id,x.name+' · '+x.frames.length,x===book)).join('');
+    return `<div class="rPanel rsSeries">
+      <div class="rStrip"><strong>连续画面系列</strong>${btn('newStory','＋ 新系列','','pri')}</div>
+      <p class="rGuide">系列仅保存在当前浏览器。记录中，Roll 页每张成功生成的图都会保存缩略图、提示词、Seed 和固定区。原图请另行下载。</p>
+      ${book?`<div class="rLine"><select aria-label="选择系列" id="rsStories">${list}</select>${btn('storyOn',record?'暂停记录':'开始记录',book.id)}</div>
+        <div class="rLine">${record?btn('frame','保存当前画面','','pri'):''}${btn('renameStory','重命名',book.id,'ghost')}${btn('dropStory','删除系列',book.id,'ghost danger')}</div>
+        <p class="rHint">${currentStory()?'记录中 · '+esc(currentStory().name):'已暂停记录'}。手动保存不会生图，Seed 为空时会生成并填入一个种子。</p>`:'<p class="rHint">先创建系列，然后保存当前画面，或在 Roll 页生图。</p>'}
+      </div>`+(book?book.frames.map((f,i)=>{
+        const parent=book.frames.findIndex(x=>x.id===f.parent);
+        return `<div class="rPanel rsFrame">
+          ${f.thumb?`<img src="${f.thumb}" loading="lazy" alt="第 ${i+1} 张缩略图">`:''}
+          <div><div class="rStrip"><strong>#${i+1}　${esc(f.title)}</strong></div>
+          <p class="rHint">${parent>=0?'来自 #'+(parent+1)+' · ':''}Seed ${f.p.seed} · ${esc(new Date(f.ts).toLocaleString())}</p>
+          <div class="rLine">${btn('resumeFrame','从这里继续',book.id,'','data-i="'+i+'"')}${btn('dropFrame','删除',book.id,'ghost danger','data-i="'+i+'"')}</div>
+          <details><summary>提示词与 UC</summary><pre>${esc(plain(f.p))}</pre></details></div></div>`;
+      }).reverse().join(''):'');
+  }
+  async function storyAction(a,id,i){
+    const book=storyBy(id);
+    if(a==='frame')return saveCurrentFrame();
+    if(a==='newStory'||a==='renameStory'){
+      const name=await ask(a==='newStory'?'新建系列并开始记录 Roll 生图':'修改系列名称',true,book?.name||'');
+      if(!name)return;
+      if(book)book.name=name;
+      else{
+        const item={id:uid(),name,frames:[]};
+        stories.books.unshift(item);stories.active=browseStory=item.id;
+      }
+    }else if(a==='storyOn')stories.active=book===currentStory()?'':book.id;
+    else if(a==='dropStory'){
+      if(!confirm('删除系列「'+book.name+'」和其中的 '+book.frames.length+' 张画面？此操作无法撤销。'))return;
+      stories.books=stories.books.filter(x=>x!==book);
+      if(stories.active===id)stories.active='';
+      browseStory='';
+    }else if(a==='dropFrame'){
+      if(!confirm('删除此画面记录？其他画面会保留。'))return;
+      const [old]=book.frames.splice(i,1);
+      if(book.cursor===old.id)book.cursor=old.parent;
+      for(const f of book.frames)if(f.parent===old.id)f.parent=old.parent;
+    }else if(a==='resumeFrame'){
+      if(pending||computing||naiController)throw Error('请等待当前任务完成。');
+      const f=book.frames[i];
+      if(!confirm('恢复第 '+(i+1)+' 张？将替换当前 Roll 组合、固定区、UC 和生图页的提示词、参数与 Seed。原系列记录保留。'))return;
+      checkNai(f.p);
+      cfg=clone(f.cfg);columns=[values()];mobileIndex=0;past=[];future=[];picked.clear();sceneDraft=null;
+      applySettings(clone(f.p));
+      book.cursor=f.id;stories.active=browseStory=id;page='board';saveStories();finish();
+      message('已恢复 #'+(i+1)+' · Seed '+f.p.seed+'。新画面将追加到原系列。');return;
+    }
+    saveStories();display();
+  }
+  function imageParams(pr,opts,seed){
+    const prompts=withRollUC(pr,opts);
+    const chars=prompts.characters.map((c,i)=>({...c,x:opts.characters[i]?.x??.5,y:opts.characters[i]?.y??.5}));
+    return chunkUI.resolve({...opts,...prompts,characters:chars,seed});
+  }
+
   // 在确认框打开时就锁定提交内容。同一批次共享 Seed，出错或取消后不再提交。
   let queue=[],abortBatch=false;
   function images(){
@@ -4050,7 +4372,7 @@ ${JSON.stringify(sceneSample,null,2).replace(/^/gm,'    ')}
     if(pending||naiController)return message('已有生图任务，请稍后再试。',true);
     if(!naiToken){showNaiKey();return;}
     const opts=rollDefaults(),seed=opts.seed===''?crypto.getRandomValues(new Uint32Array(1))[0]:opts.seed;
-    const rows=batch?Array.from(picked).sort((a,b)=>a-b).map(i=>[letter(i),assemble(columns[i])]):[['当前组合',assemble()]];
+    const rows=batch?Array.from(picked).sort((a,b)=>a-b).map(i=>[letter(i),assemble(columns[i]),columns[i]]):[['当前组合',assemble(),null]];
     if(!rows.length)return;
     if(isMedium(opts)&&hasUC(rows[0][1])){
       modal('切换到 High 使用固定 UC',`<p>生图页当前为 Medium，只使用 Heavy 预设。切换到 High 可以带上你的固定 UC，并恢复 High 的采样器和步数。</p>
@@ -4059,14 +4381,17 @@ ${JSON.stringify(sceneSample,null,2).replace(/^/gm,'    ')}
       return;
     }
     try{
-      queue=rows.map(([label,pr])=>{
-        const prompts=withRollUC(pr,opts);
-        const chars=prompts.characters.map((c,i)=>({...c,x:opts.characters[i]?.x??.5,y:opts.characters[i]?.y??.5}));
-        const p=chunkUI.resolve({...opts,...prompts,characters:chars,seed});
+      queue=rows.map(([label,pr,col])=>{
+        if(cfg.scene){
+          const v=projected(col),match=matchedRow(cfg.scene,v);
+          if(match&&!SC.fits(match,fullPose(cfg.scene,v)))throw Error(label+' 的姿势和动作不匹配，请重新选择。');
+        }
+        const p=imageParams(pr,opts,seed);
         checkNai(p,true);
-        return {label,p};
+        return {label,p,frame:currentStory()?captureFrame(col):null};
       });
       modal('确认生成 '+queue.length+' 张',`<p>向 NovelAI 逐张提交，可能消耗订阅额度或 Anlas。取消等待后，已发送的请求仍可能扣费。</p>
+        ${currentStory()?'<p class="rGood">成功后自动保存到「'+esc(currentStory().name)+'」。</p>':''}
         <p class="rGood">V5 ${opts.model} · ${opts.effort} · ${opts.width} × ${opts.height} · ${opts.steps} 步 · CFG ${opts.scale} · Seed ${seed}</p>
         <p class="rHint">沿用生图页的参数、UC 预设和角色位置。Base 与各角色优先用各自的固定 UC，未填写时沿用生图页对应的手填词。</p>
         ${queue.map(({p,label},i)=>{
@@ -4113,7 +4438,7 @@ ${JSON.stringify(sceneSample,null,2).replace(/^/gm,'    ')}
     if(matchMedia('(max-width:860px)').matches)el('Main').scrollIntoView();
     let n=0;
     try{
-      for(const {label,p} of queue){
+      for(const {label,p,frame} of queue){
         if(abortBatch||!naiToken)throw Error('后续生成已停止。');
         progress(n,label);
         el('Progress').textContent='生成中 · '+(n+1)+' / '+queue.length;
@@ -4125,6 +4450,7 @@ ${JSON.stringify(sceneSample,null,2).replace(/^/gm,'    ')}
         if(abortBatch||controller.signal.aborted){URL.revokeObjectURL(image.url);throw new DOMException('取消','AbortError');}
         if(image.seed!=null)p.seed=image.seed;
         photos.unshift({...image,p,label});n++;
+        if(frame)addFrame(storyBy(frame.story),frame,p,await thumbnail(image.url));
         if(photos.length>8)URL.revokeObjectURL(photos.pop().url);
         display();
       }
