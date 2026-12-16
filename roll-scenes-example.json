@@ -1,0 +1,40 @@
+{
+  "scenes": [
+    {
+      "name": "餐厅用餐",
+      "stages": [
+        {
+          "name": "用餐",
+          "actions": [
+            "holding sandwich, taking a bite",
+            "lifting teacup, sipping tea"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "海边野餐",
+      "place": "beach, picnic blanket, picnic basket",
+      "poses": [
+        "sitting on blanket",
+        "sitting, legs stretched out"
+      ],
+      "stages": [
+        {
+          "name": "野餐",
+          "actions": [
+            "holding rice ball, eating",
+            "holding lemonade, drinking through straw"
+          ]
+        },
+        {
+          "name": "休息",
+          "actions": [
+            "holding sun hat, looking at sea",
+            "reading book, holding book"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -390,6 +390,13 @@ body.roll.localRoll #openApi:hover,#rSend #rGen.needsToken:hover{color:var(--gol
 #rMode,#roller .rWho select,.rDialog select,.rDialog input[type=number]{padding:5px 7px;border:1px solid var(--line);min-height:33px;font-size:13px;background:var(--bg);border-radius:5px}
 #rMode{font-weight:600}
 #rBlocks,#rPreview,#qBody{padding:10px 12px 16px}
+.rSceneStart{margin:0 0 8px}
+#roller .rScene{padding:9px 10px;border-color:#686249}
+.rScene .rHint{margin-top:6px}
+.rScene select{min-width:0;flex:1;background:var(--bg);padding:5px 6px;font-size:13px}
+#rvSamples{line-height:1.6}
+#rContent .rKeep{display:flex;align-items:center;gap:6px;margin:6px 0 0}
+#rvStages textarea,#rvPoses{field-sizing:content;min-height:4.6em;resize:vertical}
 #rPreview,#rBlocks,#rDisplay{flex:1}
 .rWho,.rBlockTop,.rSub,.rStrip,.rCellHead{display:flex;align-items:center;gap:5px}
 .rWho{padding:4px 1px 8px;color:var(--gold)}
@@ -2402,7 +2409,7 @@ const rollUI = (()=>{
     }catch{message('本地保存失败，请检查浏览器存储空间。',true);}
   }
   const persist=()=>save('draft',{cfg,columns});
-  const saveWords=()=>save('library',{words,settings});
+  const saveWords=()=>save('library',{words,settings,sceneBooks});
   async function load(){
     const keys=['draft','library','history','presets'];
     let data;
@@ -2419,6 +2426,7 @@ const rollUI = (()=>{
     }catch{storage=null;data=keys.map(k=>LS.get(storeKey+'.'+k,null));}
     const [draft,lib,log,presets]=data;
     history=log||[];saves=presets||[];words=lib?.words||[];settings=lib?.settings||{};
+    sceneBooks=lib?.sceneBooks||[];
     if(draft?.cfg){cfg=draft.cfg;columns=draft.columns||[];}
     else{columns=draw(active(),4);setValues(columns[0]);}
     render();
@@ -2426,13 +2434,17 @@ const rollUI = (()=>{
   // 撤销只记录随机槽位。固定内容由用户手动管理，永不写回旧值。
   function checkpoint(){
     const snap={groups:blocks().filter(b=>!b.fixed).map(b=>[b.id,b.lock,b.subs.map(s=>[s.id,s.tags,s.pins,s.lock,s.on,s.origin])]),columns};
-    return clone(snap);
+    return clone({...snap,scene:cfg.scene});
   }
-  function commit(){past.push(checkpoint());if(past.length>60)past.shift();future=[];}
+  function commit(snap=checkpoint()){past.push(snap);if(past.length>60)past.shift();future=[];}
   function restore(from,to){
     if(!from.length)return;
     to.push(checkpoint());
-    const prev=from.pop();
+    restoreState(from.pop());picked.clear();finish();
+    message(from===past?'已撤销，固定区保持不变。':'已重做。');
+  }
+  function restoreState(prev){
+    cfg.scene=prev.scene;
     for(const [id,lock,subs] of prev.groups){
       const b=block(id);if(!b)continue;
       b.lock=lock;
@@ -2441,8 +2453,7 @@ const rollUI = (()=>{
         if(s)Object.assign(s,{tags,pins,lock:l,on,origin});
       }
     }
-    columns=prev.columns;picked.clear();finish();
-    message(from===past?'已撤销，固定区保持不变。':'已重做。');
+    columns=prev.columns;
   }
   function archive(label,cols){
     const schema=active().map(({p,b,s})=>({id:s.id,who:heading(p),name:b.name,sub:s.name}));
@@ -2474,6 +2485,193 @@ const rollUI = (()=>{
     }
     return n;
   }
+  // 场景词库独立于普通词库。草稿和方案通过角色、槽位 ID 关联，改变显示顺序不会换人。
+  const sceneExamples=[
+    {id:'restaurant',name:'餐厅用餐',place:'restaurant, dining table, chair',
+      poses:['sitting on chair','sitting on chair, leaning forward','sitting on chair, leaning back'],
+      stages:[
+        {name:'点餐',actions:['holding menu, reading menu','pointing at menu','turning a page, holding menu','raising hand, calling waiter']},
+        {name:'等餐',actions:['holding teacup, drinking tea','stirring tea, holding teaspoon','resting chin on hand','folding napkin','pouring tea, holding teapot']},
+        {name:'用餐',actions:['holding teacup, drinking tea','holding fork, eating pasta','holding spoon, eating soup','cutting food, holding knife and fork','holding bread, taking a bite','holding chopsticks, eating noodles','drinking water, holding glass','wiping mouth with napkin']},
+        {name:'餐后',actions:['holding teacup, drinking tea','holding dessert fork, eating cake','checking bill, holding receipt','putting down teacup','holding wallet, taking out money']}
+      ]},
+    {id:'library',name:'图书馆自习',place:'library, bookshelf, study desk',
+      poses:['sitting on chair','sitting, leaning forward','sitting, crossed legs'],
+      stages:[
+        {name:'阅读',actions:['holding book, reading','turning page, open book','tracing text with finger, open book','placing bookmark in book']},
+        {name:'做笔记',actions:['holding pen, writing in notebook','highlighting text, holding highlighter','typing on laptop','erasing pencil marks, holding eraser']},
+        {name:'休息',actions:['resting head on folded arms','rubbing eyes','stretching, arms up','looking out window, chin on hand']}
+      ]}
+  ];
+  let sceneBooks=[];
+  const sceneList=()=>Array.from(new Map([...sceneExamples,...sceneBooks].map(d=>[d.id,d])).values());
+  const sceneBy=id=>sceneBooks.find(d=>d.id===id)||sceneExamples.find(d=>d.id===id);
+  const sceneActions=(d,stage)=>distinct(d.stages.filter(x=>!stage||x.name===stage).flatMap(x=>x.actions));
+  const sceneSlot=(p,cat,sub)=>p?.blocks.find(b=>!b.fixed&&b.name===cat)?.subs.find(s=>s.name===sub);
+  const protectedSlot=s=>!!s&&(locked(parent(s.id),s)||s.pins.length>0);
+  const linked=(s,c=cfg.scene)=>!!c&&[c.place,c.pose,c.action].includes(s.id);
+  const sceneTarget=(s,c=cfg.scene)=>!!c&&(s.id===c.action||(s.id===c.pose&&c.random));
+  const sceneTitle=c=>[sceneBy(c.id)?.name,c.stage||'自由抽'].join(' · ');
+  function scenePool(s){
+    const c=cfg.scene,d=sceneBy(c.id);
+    const list=s.id===c.action?sceneActions(d,c.stage):d.poses;
+    if(!list.length)throw Error('当前阶段已修改，请重新选择场景和阶段。');
+    return list.map(text=>({text,key:text}));
+  }
+  // 动作和物件是一整条。只允许复用已有的相同词，冲突时跳过整条，避免拆散。
+  function sceneTags(s,raw,used){
+    const tags=split(raw),keys=tags.map(norm),taken=used.map(norm);
+    if(s.pins.some(pin=>!keys.includes(norm(pin))))return null;
+    if(keys.some((key,i)=>taken.concat(keys.slice(0,i)).some(t=>key!==t&&incompatible(key,t))))return null;
+    const fresh=tags.filter(t=>!taken.includes(norm(t)));
+    return fresh.length||s.pins.length?fresh:null;
+  }
+  function chooseScene(s,pool,used,result){
+    const options=pool.map(row=>sceneTags(s,row.text,used)).filter(Boolean);
+    if(!options.length)throw Error('没有可用的'+(s.id===cfg.scene.pose?'姿势':'动作')+'，请检查锁定词、固定词或换个阶段。');
+    const novel=options.filter(tags=>!result.some(c=>same(c[s.id],mergePins(s,tags))));
+    const poolNow=novel.length?novel:options;
+    const changed=poolNow.filter(tags=>!same(mergePins(s,tags),s.tags));
+    const choices=changed.length?changed:poolNow;
+    return choices[Math.floor(Math.random()*choices.length)];
+  }
+  function sceneCard(){
+    const c=cfg.scene;
+    if(!c)return '<div class="rLine rSceneStart">'+btn('scenes','场景联动')+'<span class="rHint">固定场景，连续抽动作</span></div>';
+    const d=sceneBy(c.id);
+    return `<div class="rBlock rScene">
+      <div class="rStrip"><strong>${esc(d.name)} · ${heading(scope(c.actor))}</strong>${btn('scenes','设置')}${btn('exitScene','退出','','ghost')}</div>
+      <div class="rLine"><select aria-label="联动阶段" id="rSceneStage">${stageOptions(d,c.stage)}</select>${btn('editScene','编辑动作',d.id)}</div>
+      <div class="rHint">本地 · 只抽${c.random?'姿势和动作':'动作'}，保留其余内容</div>
+    </div>`;
+  }
+  const stageOptions=(d,current)=>option('','自由抽 · '+sceneActions(d,'').length+' 条',!current)+d.stages.map(x=>option(x.name,x.name+' · '+x.actions.length+' 条',x.name===current)).join('');
+  const hasFixedPose=who=>fixedTags(who).some(t=>/^(sitting|standing|lying|kneeling|walking|running|squatting|jumping)\b/.test(norm(t)));
+  function setupScene(id=cfg.scene?.id,actor=cfg.scene?.actor){
+    const d=sceneBy(id)||sceneList()[0],c=cfg.scene,who=scope(actor)||scopes()[1];
+    if(!who)throw Error('请先添加一个角色。');
+    const pose=sceneSlot(who,'动作','姿势'),place=sceneSlot(scopes()[0],'场景','地点'),hand=sceneSlot(who,'动作','手部');
+    const current=c?.id===d.id&&c.actor===who.id;
+    const ownPose=protectedSlot(pose)||!pose||hasFixedPose(who);
+    const ownPlace=protectedSlot(place)||!place;
+    const poseMode=ownPose?'own':current?c.random?'random':c.keepPose?'own':String(Math.max(0,d.poses.findIndex(x=>same(split(x),pose.tags)))):'0';
+    modal('场景联动',`<div class="rLine"><select id="rvScene" aria-label="选择场景">${sceneList().map(x=>option(x.id,x.name,x===d)).join('')}</select>
+      ${btn('editScene','编辑动作',d.id)}${btn('editScene','＋ 新场景')}</div>
+      <div class="rEntry">${esc(d.place||'沿用当前地点')}
+      <label class="rHint rKeep"><input id="rvKeepPlace" type="checkbox" ${ownPlace||!d.place||current&&c.keepPlace?'checked':''} ${ownPlace||!d.place?'disabled':''}> 保留当前地点${ownPlace?'（已锁定或没有地点槽）':''}</label></div>
+      <label class="f" for="rvActor">参与联动的角色</label>
+      <select id="rvActor">${scopes().slice(1).map(p=>option(p.id,heading(p),p===who)).join('')}</select>
+      <label class="f" for="rvPose">姿势 · 可固定一种，或随动作一起抽</label>
+      <select id="rvPose" ${ownPose?'disabled':''}>${d.poses.map((x,i)=>option(i,'固定 · '+x,poseMode===String(i))).join('')}
+        ${option('random','在这个场景内随机姿势',poseMode==='random')}${option('own','沿用当前姿势',poseMode==='own')}</select>
+      ${ownPose?'<div class="rHint">已有固定姿势、锁定词或没有姿势槽，沿用当前设置。</div>':''}
+      <label class="f" for="rvStage">阶段 · 不会自动跳到下一段</label>
+      <select id="rvStage">${stageOptions(d,current?c.stage:'')}</select>
+      <div id="rvSamples" class="rEntry rHint"></div>
+      <p class="rGuide">用「动作 / 手部」抽一组完整动作。首次应用会更新未保留的地点和姿势。之后主按钮只在本地重抽联动项，其他内容不变，可撤销。退出后保留当前词，恢复普通 Roll。</p>
+      ${!hand?'<p class="rWarn">请给这个角色添加「动作 / 手部」子分类。</p>':locked(parent(hand.id),hand)?'<p class="rWarn">请先解锁这个角色的「动作 / 手部」。</p>':''}
+      <div class="rLine">${btn('applyScene','应用并 Roll','','pri')}${c?btn('exitScene','退出联动'):''}</div>
+      <div class="rLine">${btn('sceneGuide','场景导入说明')}${btn('exportScenes','导出场景库')}</div>`);
+    $('#rvScene').onchange=e=>setupScene(e.target.value,who.id);
+    $('#rvActor').onchange=e=>{
+      const phase=$('#rvStage').value,keep=$('#rvKeepPlace').checked;
+      setupScene(d.id,e.target.value);
+      $('#rvStage').value=phase;$('#rvStage').onchange();$('#rvKeepPlace').checked=keep;
+    };
+    const stage=$('#rvStage');
+    stage.onchange=()=>{
+      const samples=stage.value?sceneActions(d,stage.value).slice(0,3):d.stages.slice(0,4).map(x=>x.actions[0]);
+      $('#rvSamples').textContent=distinct(samples).join('　/　');
+    };
+    stage.onchange();
+  }
+  function stageField(stage){
+    return `<div class="rEntry rStageField">
+      <div class="rLine"><input aria-label="阶段名称" type="text" maxlength="32" value="${esc(stage.name)}" placeholder="阶段名，如用餐">${btn('dropStage','移除','','ghost')}</div>
+      <textarea rows="4" aria-label="阶段动作" spellcheck="false" placeholder="每行一个动作，可包含多个标签&#10;holding teacup, drinking tea">${esc(stage.actions.join('\n'))}</textarea></div>`;
+  }
+  function editScene(id){
+    const actor=$('#rvActor')?.value||cfg.scene?.actor;
+    const d=sceneBy(id)||{name:'',place:'',poses:[],stages:[{name:'日常',actions:[]}]};
+    modal(id?'编辑场景与动作':'新建场景',`<label class="f" for="rvSceneName">场景名</label>
+      <input id="rvSceneName" type="text" maxlength="40" placeholder="例如 海边野餐" value="${esc(d.name)}">
+      <label class="f" for="rvPlace">地点提示词 · 留空沿用当前地点</label>
+      <input id="rvPlace" type="text" maxlength="600" placeholder="beach, picnic blanket" value="${esc(d.place)}">
+      <label class="f" for="rvPoses">姿势 · 每行一种，第一行为默认固定姿势</label>
+      <textarea rows="3" id="rvPoses" spellcheck="false" placeholder="sitting on blanket">${esc(d.poses.join('\n'))}</textarea>
+      <p class="rGuide">每个阶段内一行抽一整组动作，英文逗号连接动作和道具。自由抽合并全部阶段并去重。只需要自由抽时，保留一个阶段即可。</p>
+      <div id="rvStages">${d.stages.map(stageField).join('')}</div>
+      <div class="rLine">${btn('newStage','＋ 阶段')}${btn('saveScene','保存场景',id,'pri')}${btn('scenes','返回',id)}</div>
+      <p class="rHint">场景库保存在此浏览器，供各方案共用。保存后可选择阶段并应用。</p>`);
+    $('#rvStages').dataset.actor=actor||'';
+  }
+  function saveScene(id){
+    const name=$('#rvSceneName').value.trim(),place=$('#rvPlace').value.trim();
+    const lines=t=>distinct(t.value.split(/\r?\n/).map(v=>v.trim()).filter(Boolean));
+    const poses=lines($('#rvPoses')),stages=Array.from(dlg.querySelectorAll('.rStageField'),node=>({
+      name:node.querySelector('input').value.trim(),actions:lines(node.querySelector('textarea'))
+    }));
+    if(!name||sceneList().some(d=>d.id!==id&&d.name===name))throw Error('请填写不重复的场景名。');
+    if(!poses.length)throw Error('请至少填写一种姿势。');
+    if(!stages.length||stages.some(x=>!x.name||!x.actions.length)||new Set(stages.map(x=>x.name)).size!==stages.length)throw Error('请检查各阶段名称是否非空且唯一，每个阶段至少要有一个动作。');
+    if([...poses,...stages.flatMap(x=>x.actions)].some(text=>!split(text).length||text.length>600))throw Error('每行需要有效的提示词，最多 600 字。');
+    const d={id:id||uid(),name,place,poses,stages};
+    sceneBooks=sceneBooks.filter(x=>x.id!==id).concat(d);
+    saveWords();side();setupScene(d.id,$('#rvStages').dataset.actor);
+  }
+  function sceneChange(c,prepare){
+    if(computing)throw Error('请等上次搭配完成再切换场景。');
+    const hand=child(c.action);
+    if(!hand||locked(parent(c.action),hand))throw Error('请先解锁该角色的动作和手部。');
+    const prev=checkpoint();
+    let cols,targets;
+    try{
+      cfg.scene=c;
+      prepare?.();
+      targets=rollTargets('');
+      cols=draw(targets,cfg.multi?cfg.count:1);
+    }catch(e){
+      restoreState(prev);throw e;
+    }
+    commit(prev);dlg.close();
+    setRoll(cols,targets,sceneTitle(c));
+  }
+  function applyScene(){
+    const d=sceneBy($('#rvScene').value),p=scope($('#rvActor').value);
+    const place=sceneSlot(scopes()[0],'场景','地点'),pose=sceneSlot(p,'动作','姿势'),hand=sceneSlot(p,'动作','手部');
+    if(!hand)throw Error('需要当前角色的「动作 / 手部」子分类。');
+    const mode=$('#rvPose').value,keepPlace=$('#rvKeepPlace').checked,keepPose=mode==='own';
+    const c={id:d.id,actor:p.id,stage:$('#rvStage').value,keepPose,keepPlace,random:mode==='random',
+      place:place?.id,pose:pose?.id,action:hand.id};
+    sceneChange(c,()=>{
+      hand.on=true;
+      if(!keepPlace&&!protectedSlot(place)){place.on=true;place.tags=split(d.place);}
+      if(!keepPose&&!protectedSlot(pose)){
+        pose.on=true;
+        if(!c.random)pose.tags=split(d.poses[Number(mode)]);
+      }
+      if(keepPose&&pose&&!protectedSlot(pose)&&hasFixedPose(p))pose.on=false;
+    });
+  }
+  function rollTargets(id){
+    const c=cfg.scene;
+    return active().filter(({b,s})=>{
+      if(locked(b,s))return false;
+      if(!c)return !id||id===b.id||id===s.id;
+      if(!id)return sceneTarget(s);
+      return (id===b.id||id===s.id)&&(!linked(s)||sceneTarget(s));
+    });
+  }
+  function setRoll(cols,targets,name){
+    columns=cols;mobileIndex=0;
+    for(const {s} of active())s.origin=0;
+    setValues(cols[0],targets);
+    archive(name,cols);picked.clear();page='board';
+    finish();rollFeedback('done');
+    const missing=targets.filter(({s})=>!s.tags.length).length;
+    message(missing?missing+' 个子分类为空，请检查词库来源或互斥项。':name+' · '+cols.length+' 套，当前使用 A。',!!missing);
+  }
+
   const exclusions=[
     'from above|from below|eye level|high angle','from behind|front view','close-up|upper body|full body|wide shot|cowboy shot|portrait|medium shot',
     'standing|sitting|walking|running|kneeling|squatting|jumping|lying|spinning',
@@ -2586,9 +2784,10 @@ const rollUI = (()=>{
       for(let i=0;i<24&&options.length;i++){
         const pick=randomItem(options);
         options.splice(options.indexOf(pick),1);
-        const tags=allowed(split(pick.text),used.concat(s.pins));
-        if(!tags.length)continue;
-        const rest=s.count>1?pool.filter(w=>w!==pick):[];
+        const bundle=sceneTarget(s);
+        const tags=bundle?sceneTags(s,pick.text,used.concat(s.pins)):allowed(split(pick.text),used.concat(s.pins));
+        if(!tags?.length)continue;
+        const rest=!bundle&&s.count>1?pool.filter(w=>w!==pick):[];
         for(let n=1;n<s.count&&rest.length;n++){
           const extra=randomItem(rest);
           rest.splice(rest.indexOf(extra),1);
@@ -2601,7 +2800,7 @@ const rollUI = (()=>{
       if(issues.length<start)tried.clear();
     }
   }
-  const poolFor=(b,s)=>library(b,s).filter(w=>!w.ban&&s.sources.includes(w.src));
+  const poolFor=(b,s)=>sceneTarget(s)?scenePool(s):library(b,s).filter(w=>!w.ban&&s.sources.includes(w.src));
   function draw(targets,count){
     const slots=targets.map(t=>({...t,pool:poolFor(t.b,t.s)}));
     const touched=new Set(targets.map(t=>t.s.id)),result=[];
@@ -2610,6 +2809,10 @@ const rollUI = (()=>{
       for(const {p,s} of active()) taken.get(p.id).push(...(touched.has(s.id)?s.pins:s.tags));
       for(const {p,s,pool} of slots){
         const used=taken.get(p.id),fresh=[];
+        if(sceneTarget(s)){
+          const tags=chooseScene(s,pool,used,result);
+          used.push(...tags);col[s.id]=mergePins(s,tags);continue;
+        }
         let options=pool.map(w=>({...w,tags:split(w.text)}));
         for(let j=0;j<s.count;j++){
           const valid=options.map(w=>({...w,tags:allowed(w.tags,used)})).filter(w=>w.tags.length);
@@ -2735,11 +2938,11 @@ const rollUI = (()=>{
   }
   async function roll(id='',fast=false){
     if(computing)return;
-    const targets=active().filter(({b,s})=>(!id||id===b.id||id===s.id)&&!locked(b,s));
+    const targets=rollTargets(id);
     if(!targets.length)return message('没有可以重抽的槽位，请先启用或解锁。',true);
     const n=fast||!cfg.multi?1:cfg.count;
-    const smart=!fast&&cfg.mode==='smart',before=JSON.stringify(cfg);
-    const name=id?(block(id)||child(id)).name:smart?'AI 搭配':'本地随机';
+    const smart=!cfg.scene&&!fast&&cfg.mode==='smart',before=JSON.stringify(cfg);
+    const name=cfg.scene&&!id?sceneTitle(cfg.scene):id?(block(id)||child(id)).name:smart?'AI 搭配':'本地随机';
     let cols;
     try{
       if(smart){
@@ -2749,14 +2952,7 @@ const rollUI = (()=>{
         if(JSON.stringify(cfg)!==before)throw Error('期间编辑了方案，已保留你的修改，未应用本次 AI 结果。');
       }else cols=draw(targets,n);
       if(!history.length)remember();
-      commit();columns=cols;mobileIndex=0;
-      for(const {s} of active())s.origin=0;
-      setValues(cols[0],targets);
-      archive(name,cols);picked.clear();page='board';
-      finish();
-      rollFeedback('done');
-      const missing=targets.filter(({s})=>!s.tags.length).length;
-      message(missing?missing+' 个子分类为空，请检查词库来源或互斥项。':name+' · '+n+' 套，当前使用 A。',!!missing);
+      commit();setRoll(cols,targets,name);
       if(!fast&&!id&&matchMedia('(max-width:860px)').matches)el('Main').scrollIntoView();
     }catch(e){rollFeedback('');fail(e);}
     finally{computing=false;el('Again').disabled=el('Run').disabled=false;}
@@ -2791,11 +2987,11 @@ const rollUI = (()=>{
       ${live.length?tool('editResult','edit','编辑'+b.name+'的当前词',b.id):''}
       ${tool('roll','dice','重抽'+b.name,b.id,b.lock?'disabled':'')}${menu}</div>
       ${show?b.subs.map(s=>`<div class="rSubBox ${s.on?'':'rOff'}">
-        <div class="rSub"><input type="checkbox" aria-label="启用${esc(s.name)}" data-enable="${s.id}" ${s.on?'checked':''} ${b.lock?'disabled':''}>
+        <div class="rSub"><input type="checkbox" aria-label="启用${esc(s.name)}" data-enable="${s.id}" ${s.on?'checked':''} ${b.lock||linked(s)?'disabled':''}>
           ${tool('lock',s.lock?'lock':'open',(s.lock?'解锁':'锁定')+s.name,s.id,b.lock?'disabled':'')}
-          <button class="rGrow" data-r="edit" data-id="${s.id}">${esc(s.name)}</button>
-          ${tool('edit','edit','编辑'+s.name,s.id)}${btn('library','词库',s.id,'ghost')}${btn('aiWords','AI 扩充',s.id,'ghost')}
-          ${tool('roll','dice','重抽'+s.name,s.id,!s.on||locked(b,s)?'disabled':'')}</div>
+          <button class="rGrow" data-r="edit" data-id="${s.id}">${esc(s.name)}${linked(s)?sceneTarget(s)?' · 联动':' · 保留':''}</button>
+          ${tool('edit','edit','编辑'+s.name,s.id)}${linked(s)?btn('editScene','场景库',cfg.scene.id,'ghost'):btn('library','词库',s.id,'ghost')+btn('aiWords','AI 扩充',s.id,'ghost')}
+          ${tool('roll','dice','重抽'+s.name,s.id,!s.on||locked(b,s)||linked(s)&&!sceneTarget(s)?'disabled':'')}</div>
         ${s.on?'<div class="rPills">'+(tagLine(b,s)||'<span class="rHint">暂无内容</span>')+'</div>':''}</div>`).join('')+
         '<div class="rLine">'+btn('addsub','＋ 子分类',b.id,'ghost')+btn('sources','设置整类来源',b.id,'ghost')+'</div>':
         '<div class="rPills">'+(chips||`<button class="rTag" data-r="expand" data-id="${b.id}">${live.length?'展开编辑或重抽':'＋ 启用子分类'}</button>`)+'</div>'}</div>`;
@@ -2805,7 +3001,11 @@ const rollUI = (()=>{
   });
   fixedResize?.observe(el('Blocks'));
   function side(){
-    el('Blocks').innerHTML=guide()+scopes().map((p,i)=>`<section>
+    const c=cfg.scene;
+    if(c&&(!sceneBy(c.id)||!scope(c.actor)||!child(c.action)))delete cfg.scene;
+    else if(c?.stage&&!sceneBy(c.id).stages.some(x=>x.name===c.stage))c.stage='';
+    const mode=cfg.scene?'local':cfg.mode;
+    el('Blocks').innerHTML=guide()+sceneCard()+scopes().map((p,i)=>`<section>
       <div class="rWho"><strong data-tip="${i?'Character Prompt 单独描述这个角色的外貌、表情和动作':'Base Prompt 描述整体画面，包括画风、场景和镜头'}">${heading(p)}</strong>
       ${i?`<select aria-label="角色 ${i} 类型" data-kind="${p.id}">${['girl','boy','other',''].map(k=>option(k,k||'自填',k===p.kind)).join('')}</select>${tool('person','more','管理角色 '+i,p.id)}`:
       `<label class="rHint"><input type="checkbox" id="rAuto" ${cfg.autoCount?'checked':''}> 自动人数</label>`}
@@ -2815,16 +3015,17 @@ const rollUI = (()=>{
       ${i&&scopes().length>2?btn('link','＋ 互动',p.id):''}</div>
     </section>`).join('')+btn('addchar','＋ 添加角色','','rWide');
     if(!nativePromptSize)el('Blocks').querySelectorAll('[data-fixed],[data-uc]').forEach(fitPrompt);
-    el('Mode').value=cfg.mode;
-    document.body.classList.toggle('localRoll',cfg.mode==='local');
-    $('#openApi').title=cfg.mode==='local'?'本地 Roll 无需 API，仅使用 AI 功能时需要设置':'配置文本模型和密钥';
-    el('Again').textContent=(cfg.mode==='smart'?'AI 再搭配':'再 Roll')+' · '+(cfg.multi?cfg.count:1)+' 套';
+    el('Mode').value=mode;
+    el('Mode').disabled=!!cfg.scene;
+    document.body.classList.toggle('localRoll',mode==='local');
+    $('#openApi').title=mode==='local'?'本地 Roll 无需 API，仅使用 AI 功能时需要设置':'配置文本模型和密钥';
+    el('Again').textContent=(cfg.scene?'再抽联动':mode==='smart'?'AI 再搭配':'再 Roll')+' · '+(cfg.multi?cfg.count:1)+' 套';
     el('AgainUndo').disabled=!past.length;
-    el('Margin').hidden=cfg.mode==='local';
-    el('Margin').innerHTML=cfg.mode==='expand'?'本地抽取，需要新词时 '+btn('expandPicker','AI 扩充词库'):'每次 Roll 将通过文本 API 发送含固定词的提示词，可能收费。';
+    el('Margin').hidden=mode==='local';
+    el('Margin').innerHTML=mode==='expand'?'本地抽取，需要新词时 '+btn('expandPicker','AI 扩充词库'):'每次 Roll 将通过文本 API 发送含固定词的提示词，可能收费。';
     el('Count').value=cfg.multi?String(cfg.count):'1';
     el('Undo').disabled=!past.length;el('Redo').disabled=!future.length;
-    el('Run').innerHTML=icon('dice')+'　'+(cfg.mode==='smart'?'AI 搭配':'ROLL')+'　·　'+(cfg.multi?cfg.count:1)+' 套';
+    el('Run').innerHTML=icon('dice')+'　'+(cfg.scene?'联动 ROLL':mode==='smart'?'AI 搭配':'ROLL')+'　·　'+(cfg.multi?cfg.count:1)+' 套';
     if(quick.open)paintQuick();
   }
   function preview(){
@@ -3031,18 +3232,126 @@ ${JSON.stringify(wordExample,null,2).replace(/^/gm,'    ')}
 5. 词库存于当前浏览器。展开「导入格式 / 导出词库」可导出全部个人词条备份。外部 AI 只需提供 JSON，由使用者在网页确认导入。
 `;
   }
-  function guideDialog(){
-    modal('给 AI 的说明书',`<p class="rGuide">填好需求，复制给其他 AI，再把它返回的 JSON 粘贴回来。说明只包含你的需求、当前分类名称、规则和示例，不读取固定词或密钥。</p>
+  const sceneSample={scenes:[
+    {name:'餐厅用餐',stages:[{name:'用餐',actions:['holding sandwich, taking a bite','lifting teacup, sipping tea']}]},
+    {name:'海边野餐',place:'beach, picnic blanket, picnic basket',poses:['sitting on blanket','sitting, legs stretched out'],
+      stages:[{name:'野餐',actions:['holding rice ball, eating','holding lemonade, drinking through straw']},
+        {name:'休息',actions:['holding sun hat, looking at sea','reading book, holding book']}]}
+  ]};
+  const sceneRequest='为餐厅用餐的「用餐」阶段补充 8 组适合坐着的动作，包含拿起茶杯和品尝不同食物。';
+  function sceneGuide(brief){
+    return `# Prompt Roll 场景联动导入说明
+
+## 本次需求
+
+${brief.trim()||sceneRequest}
+
+请按需求创建或扩充联动场景。只返回一个合法的 UTF-8 JSON 对象，顶层为 scenes 数组。不要混入普通词库 items、Markdown 围栏和解释。
+
+## 现有场景和阶段
+
+${sceneList().map(d=>'- '+d.name+' / '+d.stages.map(x=>x.name).join('、')).join('\n')}
+
+## 格式和联动规则
+
+1. 每个场景写一个对象。name 为场景名，最多 40 字。新场景提供 place 地点英文提示词、poses 姿势数组和 stages 阶段数组。place 可留空沿用已有地点。poses 至少一种，第一种为默认固定姿势，其余可手选或随机。
+2. stages 中每项含 name 阶段名（最多 32 字）与非空 actions 数组。只有一个阶段也可以。自由抽会合并各阶段去重，按阶段抽只使用该阶段。不要再建一个「自由抽」阶段。
+3. 每个 actions 字符串是一组同时出现的英文动作和道具，英文逗号分隔。喝茶和吃饭分两条。每组不超过 600 字，应适配场景里的姿势。不要塞入场景、姿势、角色外貌、画师、质量词、UC 或随机语法。
+4. 补充已有场景时沿用原名，只需提供 name 和 stages。名称一致时保留原地点，只追加新姿势、阶段和动作，同一阶段重复动作跳过。一次最多 150 个场景，文件不超过 5 MB。
+5. 示例同时演示扩充和新建，请只生成用户要求的部分。不要索取密钥。
+
+## JSON 示例
+
+${JSON.stringify(sceneSample,null,2).replace(/^/gm,'    ')}
+
+## 导入与使用
+
+在 Roll → 词库中点「粘贴导入」或「导入文件」，预览后确认。到「场景联动」选择场景、角色、姿势和阶段，点「应用并 Roll」。导入只更新场景库，不替换当前组合或自动生图。可在「场景联动」中导出场景库备份。
+`;
+  }
+  function prepareScenes(data){
+    if('items' in data)throw Error('请把 scenes 和 items 分成两个 JSON 分别导入。');
+    if(!Array.isArray(data.scenes)||!data.scenes.length||data.scenes.length>150)throw Error('scenes 需要 1–150 个场景。');
+    const groups=[],seen=new Set();
+    let count=0,duplicates=0;
+    const text=(v,n,label)=>{
+      if(typeof v!=='string'||!v.trim()||v.trim().length>n||/[\r\n]/.test(v.trim())||!split(v.trim()).length)
+        throw Error(label+' 需要 1–'+n+' 字的单行文本。');
+      return v.trim();
+    };
+    function append(list,items,label){
+      if(!Array.isArray(items)||!items.length)throw Error(label+' 需要非空数组。');
+      const known=new Set(list.map(norm)),added=[];
+      for(const item of items){
+        const v=text(item,600,label),key=norm(v);
+        if(known.has(key)){duplicates++;continue;}
+        known.add(key);added.push(v);list.push(v);count++;
+      }
+      return added;
+    }
+    const existing=new Map(sceneList().map(d=>[d.name,d]));
+    for(const row of data.scenes){
+      const name=text(row?.name,40,'场景 name');
+      if(seen.has(name))throw Error('请合并同名场景「'+name+'」后重试。');
+      seen.add(name);
+      const old=existing.get(name);
+      const place=row.place===undefined||row.place===''?'':text(row.place,600,name+' / place');
+      const d=old?clone(old):{id:uid(),name,place,poses:[],stages:[]};
+      const poses=old&&row.poses===undefined?[]:append(d.poses,row.poses,name+' / poses');
+      const stages=[],byName=new Map(d.stages.map(x=>[x.name,x]));
+      if(!Array.isArray(row.stages)||!row.stages.length)throw Error(name+' / stages 需要非空数组。');
+      for(const stage of row.stages){
+        const label=text(stage?.name,32,name+' / 阶段名称');
+        if(!byName.has(label)){
+          const part={name:label,actions:[]};
+          d.stages.push(part);byName.set(label,part);
+        }
+        const actions=append(byName.get(label).actions,stage.actions,name+' / '+label+' / actions');
+        if(actions.length)stages.push({name:label,actions});
+      }
+      if(poses.length||stages.length)groups.push({d,merge:!!old,poses,stages});
+    }
+    if(!count)throw Error('场景姿势和动作均已存在，未修改场景库。');
+    return {groups,count,duplicates};
+  }
+  function previewScenes(data){
+    const {groups,count,duplicates}=prepareScenes(data),area=$('#rvReview');
+    el('Error').textContent='';
+    area.innerHTML=`<p class="rGood">场景联动 · ${groups.length} 个场景 · 新增 ${count} 条姿势或动作 · 跳过重复 ${duplicates} 条</p>
+      <p class="rHint">同名场景保留原地点，仅追加以下内容。不会改变当前提示词。</p>
+      ${groups.map(({d,merge,poses,stages},i)=>`<details class="rEntry" ${i?'':'open'}><summary>${merge?'扩充':'新建'} · ${esc(d.name)}</summary>
+        <p>地点 · ${esc(d.place||'沿用当前地点')}</p>
+        ${poses.length?'<p>姿势 · '+esc(poses.join(' / '))+'</p>':''}
+        ${stages.map(x=>`<strong>${esc(x.name)} · ${x.actions.length} 条</strong><ol>${x.actions.slice(0,50).map(a=>'<li>'+esc(a)+'</li>').join('')}</ol>${x.actions.length>50?'仅预览前 50 条':''}`).join('')}</details>`).join('')}
+      <div class="rLine"><button id="rvApplyScenes" class="btn sm pri">确认导入场景</button></div>`;
+    $('#rvApplyScenes').onclick=()=>{
+      const updated=new Set(groups.map(g=>g.d.id));
+      sceneBooks=sceneBooks.filter(d=>!updated.has(d.id)).concat(groups.map(g=>g.d));
+      saveWords();side();
+      if(scopes().length>1)setupScene(groups[0].d.id);
+      else openLibrary();
+      el('Error').classList.add('rSuccess');
+      el('Error').textContent='场景库已更新 · 新增 '+count+' 条。';
+    };
+    area.scrollIntoView({block:'nearest'});
+  }
+
+  function guideDialog(scenes=false){
+    modal('给 AI 的说明书',`<p class="rGuide">填好需求，复制给其他 AI，再把它返回的 JSON 粘贴回来。说明只包含你的需求、分类或场景与阶段名称、规则和示例，不读取固定词或密钥。</p>
+      <label class="f" for="rvGuideType">导入类型</label>
+      <select id="rvGuideType">${option('words','普通词库 · items',!scenes)}${option('scenes','场景联动 · scenes',scenes)}</select>
       <label class="f" for="rvBrief">想让 AI 补充什么？</label>
       <textarea id="rvBrief" rows="2" placeholder="${esc(wordRequest)}"></textarea>
       <div class="rLine">${btn('copyGuide','复制说明书','','pri')}${btn('downloadGuide','下载说明书')}${btn('wordSample','下载 JSON 示例')}</div>
       <div id="rvCopied" class="rGood" role="status"></div>
-      <label class="f" for="rvGuide">发给 AI 的内容 · 留空需求时使用城市漫步示例</label>
+      <label class="f" for="rvGuide">发给 AI 的内容 · 需求留空时使用示例</label>
       <textarea id="rvGuide" readonly spellcheck="false"></textarea>
-      <div class="rLine">${btn('pasteWords','粘贴导入')}${btn('library','返回词库',viewing.id)}</div>`);
-    $('#rvBrief').oninput=()=>{
+      <div class="rLine">${btn('pasteWords','粘贴导入')}${btn('library','返回词库',viewing?.id)}</div>`);
+    $('#rvGuideType').onchange=$('#rvBrief').oninput=()=>{
       $('#rvCopied').textContent='';
-      $('#rvGuide').value=wordGuide($('#rvBrief').value);
+      const scene=$('#rvGuideType').value==='scenes';
+      $('#rvBrief').placeholder=scene?sceneRequest:wordRequest;
+      $('#rvGuide').value=(scene?sceneGuide:wordGuide)($('#rvBrief').value);
     };
     $('#rvBrief').oninput();
   }
@@ -3060,7 +3369,7 @@ ${JSON.stringify(wordExample,null,2).replace(/^/gm,'    ')}
     if(!s){message('先添加一个随机分类。');return;}
     viewing=s;libFilter='';libSource='';
     modal('词库管理',`<select id="rvScope" aria-label="选择子分类">${targets(s.id)}</select>
-      <div class="rLine">${btn('rules','冲突规则')}${btn('guide','给 AI 的说明书')}${btn('pasteWords','粘贴导入','','pri')}${btn('file','导入文件')}</div>
+      <div class="rLine">${btn('scenes','场景联动')}${btn('rules','冲突规则')}${btn('guide','给 AI 的说明书')}${btn('pasteWords','粘贴导入','','pri')}${btn('file','导入文件')}</div>
       <input type="file" id="rvFile" accept=".json,.txt,.csv" hidden>
       <p class="rHint">同名分类共用词库。勾选决定当前槽位从哪些来源抽取。</p>
       <div id="rvSources">${sourceOptions(s)}</div>
@@ -3071,8 +3380,8 @@ ${JSON.stringify(wordExample,null,2).replace(/^/gm,'    ')}
       <textarea id="rvAdd" rows="3" placeholder="sitting, crossed legs&#10;walking"></textarea>
       <div class="rLine">${btn('addWord','加入词库','','pri')}${btn('fromChunks','从 Chunks 选取')}${btn('aiWords','AI 扩充')}</div>
       <details><summary>导入格式 / 导出词库</summary>
-        <p class="rHint">TXT 每行一个候选，CSV 支持 text 或 category,sub,text,weight 表头，JSON 支持字符串数组或带 items 的词库。未指定分类时导入当前子分类。粘贴和文件导入的来源均为「文件」。</p>
-        <div class="rLine">${btn('wordSample','下载 JSON 示例')}${btn('export','导出全部个人词条')}</div>
+        <p class="rHint">TXT 每行一个候选，CSV 支持 text 或 category,sub,text,weight 表头，JSON 支持字符串数组或带 items 的词库。未指定分类时导入当前子分类。粘贴和文件导入的来源均为「文件」。联动场景请单独导入 scenes JSON，同名场景只追加。</p>
+        <div class="rLine">${btn('wordSample','下载 JSON 示例')}${btn('export','导出全部个人词条')}${btn('sceneGuide','场景导入说明')}${btn('exportScenes','导出场景库')}</div>
       </details>
       <div class="rLine">${btn('edit','编辑当前槽位',s.id)}${btn('useLibrary','启用并本地重抽',s.id)}</div>`);
     updateCounts();listWords();
@@ -3194,13 +3503,17 @@ ${JSON.stringify(wordExample,null,2).replace(/^/gm,'    ')}
     const input=$('#rvFile'),text=(await f.text()).replace(/^\uFEFF/,'');
     if(!dlg.open||!input.isConnected)return;
     const data=/\.json$/i.test(f.name)?parseWords(text):/\.csv$/i.test(f.name)?csvRows(text):text.split(/\r?\n/);
+    if(data&&Object.hasOwn(data,'scenes')){
+      pasteDialog();$('#rvPaste').value=text;return previewScenes(data);
+    }
     const plan=prepareWords(data);
     if(confirm(importSummary(plan)+'\n'+plan.groups.slice(0,8).map(g=>g.cat+' / '+g.sub+' × '+g.items.length).join('\n')+(plan.groups.length>8?'\n…':'')+'\n新增大分类放在 Base，新增子分类默认关闭。确认导入？'))applyWords(plan);
   }
   function pasteDialog(){
-    modal('粘贴导入',`<p class="rGuide">粘贴 AI 返回的 JSON。带 cat 和 sub 的词条会自动归类，纯字符串数组会加入「${esc(catLabel(parent(viewing.id),viewing))}」。</p>
+    viewing=child(viewing?.id)||entries()[0]?.s;
+    modal('粘贴导入',`<p class="rGuide">普通词条用 items，联动场景用 scenes，请分开导入。带 cat 和 sub 的词条会自动归类。${viewing?'纯字符串数组会加入「'+esc(catLabel(parent(viewing.id),viewing))+'」。':''}</p>
       <textarea id="rvPaste" aria-label="词库 JSON" spellcheck="false" placeholder="${esc(JSON.stringify({items:[wordExample.items[0]]},null,2))}"></textarea>
-      <div class="rLine">${btn('previewWords','预览导入','','pri')}${btn('guide','给 AI 的说明书')}${btn('library','返回词库',viewing.id)}</div>
+      <div class="rLine">${btn('previewWords','预览导入','','pri')}${btn('guide','给 AI 的说明书')}${btn('library','返回词库',viewing?.id)}</div>
       <div id="rvReview"></div>`);
     $('#rvPaste').oninput=()=>{
       $('#rvReview').replaceChildren();
@@ -3211,7 +3524,9 @@ ${JSON.stringify(wordExample,null,2).replace(/^/gm,'    ')}
   function previewWords(){
     const raw=$('#rvPaste').value;
     if(new Blob([raw]).size>5000000)throw Error('一次最多导入 5 MB，请分批粘贴。');
-    const plan=prepareWords(parseWords(raw)),area=$('#rvReview');
+    const data=parseWords(raw),area=$('#rvReview');
+    if(data&&Object.hasOwn(data,'scenes'))return previewScenes(data);
+    const plan=prepareWords(data);
     el('Error').textContent='';
     area.innerHTML=`<p class="rGood">${importSummary(plan)}</p>
       <p class="rHint">展开核对新词。新增大分类放在 Base，新增子分类默认关闭。导入来源为「文件」。</p>
@@ -3284,6 +3599,7 @@ ${JSON.stringify(wordExample,null,2).replace(/^/gm,'    ')}
       ${btn('saveLink',b?'更新互动':'添加互动',b?.id||p.id,'pri')}</div>`;
   }
   function move(b,to,index){
+    if(to!==owner(b)&&b.subs?.some(s=>linked(s)))throw Error('请先退出场景联动再跨角色移动。');
     if(b.link&&to!==owner(b))throw Error('互动请在当前角色下调整，或重新指定互动对象。');
     const arr=owner(b).blocks;
     arr.splice(arr.indexOf(b),1);
@@ -3320,6 +3636,16 @@ ${JSON.stringify(wordExample,null,2).replace(/^/gm,'    ')}
     const b=block(id),s=child(id),p=scope(id),w=wordRows[+id];
     const close=()=>{dlg.close();finish();};
     switch(a){
+      case 'scenes':setupScene(id||undefined);break;
+      case 'editScene':editScene(id);break;
+      case 'saveScene':saveScene(id);break;
+      case 'newStage':
+        $('#rvStages').insertAdjacentHTML('beforeend',stageField({name:'',actions:[]}));
+        $('#rvStages').lastElementChild.querySelector('input').focus();break;
+      case 'dropStage':t.closest('.rStageField').remove();break;
+      case 'applyScene':applyScene();break;
+      case 'exitScene':
+        commit();delete cfg.scene;close();message('已退出联动，保留当前词，恢复普通 Roll。');break;
       case 'expand': opened.has(id)?opened.delete(id):opened.add(id);side();break;
       case 'detail':expanded.has(id)?expanded.delete(id):expanded.add(id);display();break;
       case 'roll':case 'quick':await roll(id,a==='quick');break;
@@ -3369,6 +3695,7 @@ ${JSON.stringify(wordExample,null,2).replace(/^/gm,'    ')}
         const item=makeSub(name);b.subs.push(item);finish();openLibrary(item);break;
       }
       case 'removeSub':{
+        if(linked(s))throw Error('请先退出场景联动。');
         const g=parent(id);
         if(!locked(g,s)&&confirm('从本方案移除子分类？词库会保留。')){g.subs=g.subs.filter(v=>v!==s);close();}
         else if(locked(g,s))throw Error('请先解锁。');
@@ -3405,6 +3732,7 @@ ${JSON.stringify(wordExample,null,2).replace(/^/gm,'    ')}
         close();break;
       }
       case 'removePerson':
+        if(cfg.scene?.actor===id)throw Error('请先退出场景联动。');
         if(confirm('移除该角色、其固定区域和相关互动？')){
           cfg.scopes=scopes().filter(x=>x!==p);
           scopes().forEach(x=>x.blocks=x.blocks.filter(v=>v.link!==id));close();
@@ -3423,6 +3751,7 @@ ${JSON.stringify(wordExample,null,2).replace(/^/gm,'    ')}
       }
       case 'rename':b.name=$('#rvFixedName').value.trim()||'固定区域';close();break;
       case 'delete':
+        if(b.subs?.some(s=>linked(s)))throw Error('请先退出场景联动。');
         if(confirm('移除「'+b.name+'」及其中的文字？词库会保留。')){
           const list=owner(b).blocks;list.splice(list.indexOf(b),1);close();
         }break;
@@ -3439,6 +3768,7 @@ ${JSON.stringify(wordExample,null,2).replace(/^/gm,'    ')}
       case 'chunkUC':chunksFor(b,'negative');break;
       case 'library':openLibrary(s);break;
       case 'useLibrary':
+        if(linked(s))throw Error('联动期间请在「场景联动」中管理姿势与动作。');
         if(locked(parent(id),s))throw Error('请先解锁该分类。');
         s.on=true;dlg.close();await roll(id,true);break;
       case 'addWord':added('mine',$('#rvAdd').value.split(/\r?\n/));break;
@@ -3476,9 +3806,14 @@ ${JSON.stringify(wordExample,null,2).replace(/^/gm,'    ')}
         message(policy.auto?'冲突时自动重抽未锁项。':'冲突时只显示警告。');break;
       }
       case 'guide':guideDialog();break;
+      case 'sceneGuide':guideDialog(true);break;
+      case 'exportScenes':download('roll-scenes.json',JSON.stringify({scenes:sceneList().map(({name,place,poses,stages})=>({name,place,poses,stages}))},null,2));break;
       case 'copyGuide':await copyGuide();break;
-      case 'downloadGuide':download('ROLL_AI_GUIDE.md',$('#rvGuide').value,'text/markdown;charset=utf-8');break;
-      case 'wordSample':download('roll-words-example.json',JSON.stringify(wordExample,null,2));break;
+      case 'downloadGuide':download($('#rvGuideType').value==='scenes'?'ROLL_SCENE_GUIDE.md':'ROLL_AI_GUIDE.md',$('#rvGuide').value,'text/markdown;charset=utf-8');break;
+      case 'wordSample':{
+        const scene=$('#rvGuideType')?.value==='scenes';
+        download(scene?'roll-scenes-example.json':'roll-words-example.json',JSON.stringify(scene?sceneSample:wordExample,null,2));break;
+      }
       case 'pasteWords':pasteDialog();break;
       case 'previewWords':previewWords();break;
       case 'file':$('#rvFile').click();break;
@@ -3526,6 +3861,11 @@ ${JSON.stringify(wordExample,null,2).replace(/^/gm,'    ')}
   };
   el('Blocks').onchange=e=>{
     const t=e.target,{kind,enable}=t.dataset;
+    if(t.id==='rSceneStage'){
+      try{sceneChange({...cfg.scene,stage:t.value});}
+      catch(err){t.value=cfg.scene.stage;fail(err);}
+      return;
+    }
     if(kind)scope(kind).kind=t.value;
     else if(t.id==='rAuto')cfg.autoCount=t.checked;
     else if(enable){
