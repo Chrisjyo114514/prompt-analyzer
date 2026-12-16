@@ -348,6 +348,20 @@ kbd{border:1px solid #444863;background:#282b45;border-radius:4px;padding:1px 5p
 #resumeBatch{gap:4px}
 @media(max-width:860px){body.ai #extractHeader #goAI{display:none}}
 
+#saveAnalysis{background:#c9c5ff;color:#191832;font-weight:700}
+#saveAnalysis:hover{background:#e1dfff}
+#book.aiNote #methods{display:none}
+#book.aiNote #bookSource{color:#cbc7ff}
+#book.textNote #bookPage{grid-template-columns:1fr;max-width:900px;margin:auto;gap:12px}
+#book.textNote #photoColumn{position:static}
+.aiCover{display:grid;place-items:center;color:#d6d4ff;background:linear-gradient(140deg,#38395f,#22233e);font-weight:700}
+#bookList .aiCover{width:62px;height:74px;border-radius:5px;flex:none}
+#recentGrid .aiCover{aspect-ratio:1.25;border-radius:8px;margin-bottom:5px}
+#recentGrid button:hover .aiCover{outline:1px solid var(--gold)}
+@container(max-width:510px){
+  .rhead .aTools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
+  .rhead .aTools .btn{padding:0 3px}
+}
 </style>
 </head>
 <body>
@@ -454,7 +468,7 @@ kbd{border:1px solid #444863;background:#282b45;border-radius:4px;padding:1px 5p
        <input type="text" id="bookTitle" placeholder="给图片起个名字" maxlength="160">
        <label class="f" for="bookMemo">备注</label>
        <textarea id="bookMemo" rows="2" placeholder="记下喜欢的光线、构图，或下次想修改的词…"></textarea>
-       <div class="bookrow"><small>原词、识别标签和预览图一起保存在本机。</small><button id="bookDelete" class="btn sm ghost danger">删除笔记</button></div>
+       <div class="bookrow"><small id="noteHint">原词、识别标签和预览图一起保存在本机。</small><button id="bookDelete" class="btn sm ghost danger">删除笔记</button></div>
       </div>
     </section>
   </article>
@@ -798,10 +812,12 @@ $('#savePreset').onclick = async () => {
 $('#profileSel').onchange = e => { state.profileId = e.target.value; saveState(); renderCats(); };
 $('#srcSel').onchange = e => { state.srcId = e.target.value; saveState(); };
 
+let notePhoto=null;
 const analysisInput=$('#inputText');
 new ResizeObserver(()=>paintPrompt(analysisInput)).observe(analysisInput);
 analysisInput.addEventListener('scroll',()=>paintPrompt(analysisInput));
 function countInput(){
+  if(notePhoto?.input!==analysisInput.value)notePhoto=null;
   paintPrompt(analysisInput);
   $('#aCount').textContent = Array.from($('#inputText').value).length.toLocaleString() + ' 字符';
 }
@@ -840,6 +856,7 @@ for(const b of document.querySelectorAll('[data-extract],#bookTabs a')){
     e.preventDefault();
     const target=b.dataset.extract||b.hash.slice(1);
     if(refFile&&refFile!==lastPhoto)importPhoto(refFile,target);
+    else if(entry?.analysis)changeNote(()=>{showNote(null);goMethod(target)});
     else goMethod(target);
   };
 }
@@ -895,6 +912,7 @@ $('#runBtn').onclick = run;
 async function run(){
   if(busy) return;
   const p = curProfile(), cats = selectedCats(), text = $('#inputText').value, mode = state.mode, ref = image;
+  const photo=ref?.dataUrl||(notePhoto?.input===text?notePhoto.preview:null);
   const st = $('#status'); st.className = ''; st.textContent = '';
   if(!cats.length){ st.className = 'err'; st.textContent = '至少选择一个分类。'; return; }
   if(!text.trim() && !image){ st.className = 'err'; st.textContent = '请输入提示词或添加参考图。'; return; }
@@ -906,9 +924,9 @@ async function run(){
     const out = await callApi(buildSystem(p, cats, state.mode, src), buildUser(text, cats), image);
     const parsed = parseResult(out.text);
     const rec = {id:uid(), ts:Date.now(), profileId:p.id, profileName:p.name, mode, cats, input:text, srcName:src?.name || '',
-      thumb: ref ? await shrink(ref.dataUrl, 300, .8) : null, result:parsed, raw:out.text, think:out.think || ''};
+      thumb: photo ? await shrink(photo, 300, .8) : null, result:parsed, raw:out.text, think:out.think || ''};
     await hPut(rec);
-    showResult(rec);
+    showResult(rec,photo);
     refreshRecents();
     st.textContent = parsed ? '分析完成' : '模型未按 JSON 格式返回，已显示原始内容。';
   }catch(e){
@@ -919,7 +937,7 @@ async function run(){
   }
 }
 
-let current = null;
+let current = null, resultPhoto=null;
 function displayStage(samples){
   $('#aEmpty').hidden = !samples;
   $('#result').hidden = samples;
@@ -929,7 +947,8 @@ function displayStage(samples){
 }
 $('#aSamples').onclick = () => displayStage(true);
 $('#aBack').onclick = () => displayStage(false);
-function showResult(rec){
+function showResult(rec,photo=localThumb(rec)){
+  resultPhoto=photo;
   current = rec;
   const r = rec.result, box = $('#result');
   const mName = MODES.find(m => m.id === rec.mode)?.name || '';
@@ -938,6 +957,7 @@ function showResult(rec){
   let h = `<div class="rhead"><div><h2>${esc(rec.profileName)} · ${esc(mName)}</h2><time>${esc(new Date(rec.ts).toLocaleString())}</time></div>
     <div class="aTools"><button class="btn sm" id="aSeeSamples">示例画廊</button>
     ${r?.categories?.length ? '<button class="btn sm" id="rFromAnalysis">存入 Roll 词库</button>' : ''}
+    <button class="btn sm" id="saveAnalysis">存入笔记</button>
     ${canSend ? '<button class="btn sm pri" id="sendResult">送到 NAI 生图 →</button>' : ''}</div></div>`;
   if(!r){
     h += `<div class="pblock"><div class="ph">原始返回<button class="btn sm" data-copy="raw">复制</button></div><pre>${esc(rec.raw)}</pre></div>`;
@@ -960,10 +980,12 @@ function showResult(rec){
   }
   if(rec.think) h += `<details class="think"><summary>模型的思考过程</summary><pre>${esc(rec.think)}</pre></details>`;
   box.innerHTML = h;
+  updateNoteAction();
   displayStage(false);
   markRecent();
 }
 $('#result').onclick = e => {
+  if(e.target.closest('#saveAnalysis'))return saveAnalysis(current,resultPhoto);
   if(e.target.closest('#rFromAnalysis'))return toStudio({kind:'words',categories:current.result.categories});
   if(e.target.closest('#aSeeSamples')) return displayStage(true);
   if(e.target.closest('#sendResult'))return toStudio({kind:'nai',prompts:current.result.prompts});
@@ -1141,7 +1163,9 @@ $('#hList').onclick = async e => {
 $('#hThumbFile').onchange = async e => {
   const f = e.target.files[0]; e.target.value = ''; if(!f || !thumbTarget) return;
   const all = await hAll(), r = all.find(x => x.id === thumbTarget); if(!r) return;
-  r.thumb = await shrink(await readFile(f), 300, .8); await hPut(r); refreshHistory(); toast('预览图已更新');
+  r.thumb = await shrink(await readFile(f), 300, .8); await hPut(r);
+  if(current?.id===r.id)resultPhoto=localThumb(r);
+  refreshHistory();toast('预览图已更新');
 };
 $('#hExport').onclick = async () => download('prompt-history.json', JSON.stringify({type:'prompt-analyzer-history', version:1, items:await hAll()}));
 $('#hImport').onclick = () => $('#hFile').click();
@@ -1393,6 +1417,7 @@ let notes=[],entry=null,dirty=false,loading=false,tagJob=null;
 const report=msg=>{$('#bookStatus').textContent=msg;if(msg)toast(msg)};
 const storageError=()=>report('无法读写笔记，请检查浏览器存储权限及剩余空间。');
 function parts(x,view=method){
+  if(x.analysis)return x.analysis;
   if(view==='wd14')return [['WD14 识别标签',x.guess],['手动标签',x.manual]].filter(a=>a[1]);
   const p=x.original;
   if(!p)return [];
@@ -1401,15 +1426,17 @@ function parts(x,view=method){
   ])].filter(a=>a[1]);
 }
 const combined=(x,view)=>parts(x,view).map(([k,v])=>k+'\n'+v).join('\n\n');
-const source=x=>[x.original?(x.original.example?'示例':x.original.description?'图片描述':'原图元数据'):'',x.guess?'WD14':x.manual?'手动标签':''].filter(Boolean).join(' + ')||'仅图片';
+const cover=x=>x.thumb?'<img src="'+x.thumb+'" alt="">':'<span aria-hidden="true" class="aiCover">✦ AI</span>';
+const source=x=>x.analysis?'AI 分析':[x.original?(x.original.example?'示例':x.original.description?'图片描述':'原图元数据'):'',x.guess?'WD14':x.manual?'手动标签':''].filter(Boolean).join(' + ')||'仅图片';
 function shelf(){
+  updateNoteAction();
   const query=$('#bookSearch').value.trim().toLowerCase();
   $('#bookCount').textContent=notes.length;
-  const found=notes.filter(x=>!query||[x.title,x.memo,combined(x,'nai'),combined(x,'wd14'),...x.params].join('\n').toLowerCase().includes(query));
+  const found=notes.filter(x=>!query||[x.title,x.memo,combined(x,'nai'),x.analysis?'':combined(x,'wd14'),...x.params].join('\n').toLowerCase().includes(query));
   $('#recentNotes').hidden=!notes.length;
-  $('#recentGrid').innerHTML=notes.slice(0,6).map(x=>`<button data-note="${esc(x.id)}"><img src="${x.thumb}" alt=""><b>${esc(x.title)}</b></button>`).join('');
+  $('#recentGrid').innerHTML=notes.slice(0,6).map(x=>`<button data-note="${esc(x.id)}">${cover(x)}<b>${esc(x.title)}</b></button>`).join('');
   $('#bookList').innerHTML=found.map(x=>`<button data-note="${esc(x.id)}" ${entry?.id===x.id?'aria-current="true"':''}>
-    <img src="${x.thumb}" alt=""><span><b>${esc(x.title)}</b><time>${source(x)} · ${new Date(x.ts).toLocaleDateString()}</time></span></button>`).join('')||
+    ${cover(x)}<span><b>${esc(x.title)}</b><time>${source(x)} · ${new Date(x.ts).toLocaleDateString()}</time></span></button>`).join('')||
     '<p>'+(query?'没有匹配的笔记':'保存后，图片和标题会出现在这里。')+'</p>';
 }
 async function reloadNotes(){
@@ -1422,11 +1449,13 @@ function markDirty(value=true){
   $('#bookSave').textContent=!dirty?'已保存':notes.some(x=>x.id===entry?.id)?'保存修改':'保存笔记';
 }
 function renderParts(){
-  const wd=method==='wd14',p=entry.original;
+  const ai=!!entry.analysis,wd=!ai&&method==='wd14',p=entry.original;
   const list=parts(entry,method);
-  $('#bookSource').textContent=wd?(entry.guess?'WD14 识别结果':'WD14 识别'):
+  $('#bookSource').textContent=ai?'AI 分析笔记':wd?(entry.guess?'WD14 识别结果':'WD14 识别'):
     (!p?'未读到元数据':p.example?'内置示例 · 提示词':p.description?'仅提取到图片描述':'已提取原提示词');
-  $('#missing').hidden=wd||!!p;
+  $('#missing').hidden=ai||wd||!!p;
+  $('#bookNai').hidden=ai;
+  $('#noteHint').textContent=ai?'本次输入和分析结果保存在本机。':'原词、识别标签和预览图一起保存在本机。';
   $('#bookGuess').hidden=$('#manualRow').hidden=!wd;
   $('#wdContext').textContent=p?'已保留这张图的'+(p.example?'示例词':'原词')+'。识别标签会单独保存。':'未读到原提示词，可根据画面识别标签。';
   $('#bookText').innerHTML=list.map(([title,text],i)=>`<section><div class="bookrow"><h2>${esc(title)}</h2><button class="btn sm ghost" data-part="${i}">复制</button></div><pre>${esc(text)}</pre></section>`).join('');
@@ -1436,12 +1465,18 @@ function renderParts(){
 function showNote(x,fresh=false,file=null){
   entry=x;lastPhoto=file;report('');shelf();
   book.classList.toggle('hasImage',!!x);
+  book.classList.toggle('aiNote',!!x?.analysis);
+  book.classList.toggle('textNote',!!x?.analysis&&!x.preview);
+  $('#closePhoto').textContent=x?.analysis?'关闭':'清空';
+  $('#addPhoto').hidden=!!x?.analysis;
   $('#bookEmpty').hidden=!!x;$('#bookPage').hidden=!x;
   markDirty(fresh);
   if(!x){$('#bookPreview').removeAttribute('src');return}
   $('#bookTitle').value=x.title;$('#bookMemo').value=x.memo;$('#bookManual').value=x.manual;
   $('#imageName').textContent=file?.name||x.title;
-  $('#bookPreview').src=x.preview;
+  $('#bookPreview').hidden=!x.preview;
+  if(x.preview)$('#bookPreview').src=x.preview;
+  else $('#bookPreview').removeAttribute('src');
   $('#bookParams').innerHTML=x.params.map(v=>'<span>'+esc(v)+'</span>').join('');
   $('#tagStatus').textContent='';
   $('#bookDelete').hidden=fresh;
@@ -1496,16 +1531,70 @@ book.ondrop=e=>{e.preventDefault();book.classList.remove('over');importPhotos(e.
 $('#bookSearch').oninput=shelf;
 $('#batchSavedList').onclick=$('#bookList').onclick=$('#recentGrid').onclick=e=>{
   const id=e.target.closest('[data-note]')?.dataset.note;
-  if(!id)return;
+  if(id)openNote(id);
+};
+function openNote(id){
   if(id===entry?.id){goMethod(method);return}
   changeNote(async()=>{
     const preview=await records('readonly',(_,pics)=>pics.get(id));
-    if(!preview){await reloadNotes();throw Error('这条笔记已不存在')}
+    if(preview===undefined){await reloadNotes();throw Error('这条笔记已不存在')}
     const x=notes.find(n=>n.id===id);
-    goMethod(x.original?'nai':'wd14');
+    goMethod(x.original||x.analysis?'nai':'wd14');
     showNote({...x,preview});
   });
-};
+}
+// 保存结果对应的快照，不读取可能已被用户换掉的输入和参考图。
+const analysisId=rec=>'analysis-'+rec.id;
+function updateNoteAction(){
+  const button=$('#saveAnalysis');
+  if(!button||!current)return;
+  const saved=notes.some(n=>n.id===analysisId(current));
+  button.textContent=saved?'查看笔记 →':'存入笔记';
+  button.title=saved?'打开这条分析笔记':'将本次输入和分析结果另存为本机笔记';
+}
+function analysisSections(rec){
+  const r=rec.result,sections=[];
+  for(const c of r?.categories||[]){
+    if(!c.items?.length)continue;
+    const rows=c.items.map(it=>[it.en,it.zh,it.note].filter(Boolean).join('  ·  '));
+    sections.push([String(c.name||'分类'),rows.join('\n')]);
+  }
+  for(const [label,text] of rec._blocks||[])sections.push([String(label),String(text)]);
+  if(r?.notes)sections.push(['提醒',String(r.notes)]);
+  if(r?.confirm)sections.push(['待确认',String(r.confirm)]);
+  if(!sections.length&&rec.raw)sections.push(['原始返回',String(rec.raw)]);
+  if(rec.input)sections.push(['原始输入',String(rec.input)]);
+  return sections;
+}
+async function saveAnalysis(rec,photo){
+  const id=analysisId(rec);
+  if(loading||tagJob)return toast('请先完成当前笔记操作');
+  if(notes.some(n=>n.id===id))return openNote(id);
+  const button=$('#saveAnalysis');
+  button.disabled=true;
+  lockBook(true);
+  try{
+    const analysis=analysisSections(rec);
+    if(!analysis.length)return toast('当前分析没有可保存的内容');
+    const preview=photo?await shrink(photo,1600,.9):'';
+    const thumb=preview?await shrink(preview,160,.85):'';
+    if(photo&&(!preview||!thumb))throw Error('preview');
+    const mode=MODES.find(m=>m.id===rec.mode)?.name||'分析';
+    const date=new Date(rec.ts).toLocaleString();
+    const caption=String(rec.input||'').replace(/\s+/g,' ').trim().slice(0,40)||date;
+    const x={id,version:uid(),ts:Date.now(),title:mode+' · '+caption,memo:'',analysis,thumb,
+      params:[String(rec.profileName||'AI 分析'),mode,date],original:null,guess:'',manual:''};
+    try{
+      await records('readwrite',(s,pics)=>{s.add(x,id);pics.add(preview,id)});
+    }catch(e){if(e.name!=='ConstraintError')throw e}
+    await reloadNotes();
+    toast('已存入图片笔记');
+  }catch(e){
+    if(e.message==='preview')toast('无法读取分析配图，未保存笔记');
+    else storageError();
+  }finally{lockBook(false);button.disabled=false}
+}
+
 for(const [id,key] of [['bookMemo','memo'],['bookTitle','title'],['bookManual','manual']]){
   $('#'+id).oninput=e=>{entry[key]=e.target.value;markDirty();if(key==='manual')renderParts()};
 }
@@ -1535,6 +1624,8 @@ $('#bookAnalyze').onclick=async()=>{
   if((analysisInput.value||image)&&!await ask('用这条笔记的文字替换分析输入并移除旧参考图？'))return;
   image=null;refFile=null;renderImg();
   analysisInput.value=combined(entry);
+  // 笔记配图留在本机，仅用于保存分析结果，不作为 API 参考图。
+  notePhoto=entry.preview?{input:analysisInput.value,preview:entry.preview}:null;
   location.hash='analysis';bookTab(false);focusInput();
 };
 $('#bookNai').onclick=()=>{
@@ -1744,12 +1835,15 @@ $('#bookExport').onclick=async()=>{
 function verifiedNote(x){
   function str(v){if(typeof v!=='string')throw Error();return v}
   function pic(v){if(!/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(str(v)))throw Error();return v}
+  const analysis=x.analysis?.map(([title,text])=>[str(title),str(text)]);
+  if(analysis&&!analysis.length)throw Error();
+  const noPhoto=analysis&&x.preview===''&&x.thumb==='';
   const o=x.original;
   const original=o?{base:str(o.base),negative:str(o.negative),characters:o.characters.map(c=>({
     prompt:str(c.prompt),negative:str(c.negative)})),params:o.params.map(str),description:!!o.description,example:!!o.example}:null;
   if(!Number.isSafeInteger(x.ts)||!x.id||!x.version)throw Error();
   return {id:str(x.id),version:str(x.version),ts:x.ts,title:str(x.title),memo:str(x.memo),
-    guess:str(x.guess),manual:str(x.manual),params:x.params.map(str),original,thumb:pic(x.thumb),preview:pic(x.preview)};
+    guess:str(x.guess),manual:str(x.manual),params:x.params.map(str),original,analysis,thumb:noPhoto?'':pic(x.thumb),preview:noPhoto?'':pic(x.preview)};
 }
 $('#bookImport').onclick=()=>$('#bookJSON').click();
 $('#bookJSON').onchange=async e=>{
