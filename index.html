@@ -3504,7 +3504,11 @@ const rollUI = (()=>{
     {cat:'动作',sub:'手部',text:'holding a paper map',w:2},
     {cat:'表情',sub:'情绪',text:'curious expression, raised eyebrows',w:1}
   ]};
-  const wordRequest='围绕城市漫步，给场景的地点、镜头的视角、动作的手部、表情的情绪各补充 5 条。';
+  function guideBrief(brief){
+    const request=brief.trim();
+    return request?'## 本次需求\n\n'+request:
+      '请按用户在对话中提出的需求生成内容。如果还没有具体需求，先询问用户想补充什么。不要从示例推断主题、分类或数量。';
+  }
   function wordGuide(brief){
     const pairs=new Map();
     for(const {b,s} of entries()){
@@ -3514,11 +3518,7 @@ const rollUI = (()=>{
     const cats=[...pairs].map(([cat,subs])=>'- '+cat+' / '+[...subs].join('、')).join('\n');
     return `# Prompt Roll 词库协作说明
 
-请生成一批可直接导入 Prompt Roll 的新词。优先采用用户在对话中指定的主题、分类和数量。
-
-## 本次需求
-
-${brief.trim()||wordRequest}
+${guideBrief(brief)}
 
 ## 这个工具怎样使用词条
 
@@ -3534,11 +3534,11 @@ ${cats}
 
 ## 给 AI 的输出要求
 
-1. 只返回一个合法的 JSON 对象，顶层为 items 数组。不要附前言、注释、Markdown 围栏或省略号。如果能提供文件，保存为 UTF-8 编码的 roll-words.json。
+1. 需求明确后，只返回一个合法的 JSON 对象，顶层为 items 数组。不要附前言、注释、Markdown 围栏或省略号。如果能提供文件，保存为 UTF-8 编码的 roll-words.json。
 2. 每个数组元素是一条候选。cat 和 sub 为分类名称，text 为英文绘图标签字符串，w 为 1 到 99 的整数，通常填 1。w 越大越容易抽中，它只影响抽取概率。
 3. 每条 text 只描述该子分类的内容，建议 1 到 4 个简短标签。可搭配的标签用英文逗号连接。不同备选要分成多条。不要把多个互斥的动作、地点或视角塞在一起。
 4. 避免重复和只改大小写的变体。不要加入画师、画风固定串、角色身份、质量词、数值强调、宏、随机语法或完整 Prompt。不要索取密钥或访问账号。
-5. 以下只演示数据格式，生成时请替换为符合本次需求的新词。没有具体主题时可沿用上面的示例需求。
+5. 下方 JSON 只演示数据格式。请按用户的实际需求选择分类、词条和数量。
 
 ## JSON 示例
 
@@ -3561,7 +3561,6 @@ ${JSON.stringify(wordExample,null,2).replace(/^/gm,'    ')}
         steps:[{name:'舀起布丁',core:'scooping pudding with spoon'},{name:'品尝',core:'eating pudding from spoon'}]},
       {ref:'小口喝水'}]}]}]
   };
-  const sceneRequest='例：为当前场景补充 8 组坐姿动作，还需要手部细节和连续步骤。';
   function sceneGuide(brief){
     const d=sceneBy($('#rvGuideBook')?.value)||editingBook();
     const example={scenes:[{name:d.name,stages:[{name:editingStage(d).name,actions:[{
@@ -3571,20 +3570,20 @@ ${JSON.stringify(wordExample,null,2).replace(/^/gm,'    ')}
     const names=d.stages.map(s=>s.name+' · '+s.actions.map(a=>SC.resolve(a,sharedActions).name).join('、')).join('\n');
     return `# Prompt Roll 场景库
 
-${brief.trim()||'请为「'+d.name+'」补充 8 个不同的动作，给其中两个动作设计连续步骤。'}
+${guideBrief(brief)}
 
 当前场景「${d.name}」，姿势可选 ${d.poses.join(' / ')}。
 已收录的阶段和动作，避免重复
 ${names}
 可引用的公共动作有 ${sharedActions.map(x=>x.name).join('、')}。
 
-只返回一个合法 JSON 对象，根字段 scenes 为数组。不要添加解释、围栏或 items。
+需求明确后，只返回一个合法 JSON 对象，根字段 scenes 为数组。不要添加解释、围栏或 items。
 沿用场景名和阶段名，补充时只写 name、stages。新场景另填英文 place 和非空 poses 数组。没有阶段就用一个「日常」。
 每个动作写中文 name 和完整的英文 core。poses 可选，写适用姿势，如 ["sitting"]。省略表示不限。旧版英文动作字符串也可使用。
 细节 details 只写相关的 hands、prop、gaze、expression、camera、light，各为英文备选数组。每次每类只选一项。核心道具放在 core，不把姿势、画师、外貌或 UC 混入动作。
 连续动作使用 steps，至少两步，每步写 name 和能独立使用的英文 core。普通动作省略 steps。
 公共动作在顶层 sharedActions 定义一次，用 {"ref":"公共动作名"} 加入指定阶段。只需专属动作时省略 sharedActions。
-示例仅演示结构，按本次需求生成
+以下 JSON 只演示数据结构。
 ${JSON.stringify(example,null,2)}`;
   }
   function previewScenes(data){
@@ -3611,23 +3610,22 @@ ${JSON.stringify(example,null,2)}`;
   }
 
   function guideDialog(scenes=false){
-    modal('给 AI 的说明书',`<p class="rGuide">填好需求，复制给其他 AI，再把它返回的 JSON 粘贴回来。场景说明附上所选场景的姿势、阶段、动作名和公共动作名。不会自动发送，不包含固定区或密钥。</p>
+    modal('给 AI 的说明书',`<p class="rGuide">复制说明书给其他 AI，再把它返回的 JSON 粘贴回来。场景说明附上所选场景的姿势、阶段、动作名和公共动作名。不会自动发送，不包含固定区或密钥。</p>
       <label class="f" for="rvGuideType">导入类型</label>
       <select id="rvGuideType">${option('words','普通词库 · items',!scenes)}${option('scenes','场景联动 · scenes',scenes)}</select>
       <div id="rvGuideSelect"><label class="f" for="rvGuideBook">选择要补充的场景</label>
       <select id="rvGuideBook">${sceneList().map(x=>option(x.id,x.name,x===editingBook())).join('')}</select></div>
-      <label class="f" for="rvBrief">想让 AI 补充什么？</label>
-      <textarea id="rvBrief" rows="2" placeholder="${esc(wordRequest)}"></textarea>
+      <label class="f" for="rvBrief">本次需求（选填）</label>
+      <textarea id="rvBrief" rows="2" placeholder="可填写主题、分类和数量，也可以直接在与 AI 的对话里说。"></textarea>
       <div class="rLine">${btn('copyGuide','复制说明书','','pri')}${btn('downloadGuide','下载说明书')}${btn('wordSample','下载 JSON 示例')}</div>
       <div id="rvCopied" class="rGood" role="status"></div>
-      <label class="f" for="rvGuide">发给 AI 的内容 · 需求留空时使用示例</label>
+      <label class="f" for="rvGuide">发给 AI 的内容 · 留空时不附加任务</label>
       <textarea id="rvGuide" readonly spellcheck="false"></textarea>
       <div class="rLine">${btn('pasteWords','粘贴导入')}${btn('library','返回词库',viewing?.id)}</div>`);
     $('#rvGuideBook').onchange=$('#rvGuideType').onchange=$('#rvBrief').oninput=()=>{
       $('#rvCopied').textContent='';
       const scene=$('#rvGuideType').value==='scenes';
       $('#rvGuideSelect').hidden=!scene;
-      $('#rvBrief').placeholder=scene?sceneRequest:wordRequest;
       $('#rvGuide').value=(scene?sceneGuide:wordGuide)($('#rvBrief').value);
     };
     $('#rvBrief').oninput();
