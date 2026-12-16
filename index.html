@@ -392,10 +392,34 @@ body.roll.localRoll #openApi:hover,#rSend #rGen.needsToken:hover{color:var(--gol
 #rBlocks,#rPreview,#qBody{padding:10px 12px 16px}
 .rSceneStart{margin:0 0 8px}
 #roller .rScene{padding:9px 10px;border-color:#686249}
-.rScene .rHint{margin-top:6px}
+.rScene .rHint{overflow-wrap:anywhere}
 .rScene select{min-width:0;flex:1;background:var(--bg);padding:5px 6px;font-size:13px}
-#rvSamples{line-height:1.6}
-#rContent .rKeep{display:flex;align-items:center;gap:6px;margin:6px 0 0}
+#rollDialog:has(#rvScene){width:min(460px,calc(100% - 20px))}
+#rContent .rvForm select{min-height:40px;font-size:14px}
+.rvForm .rvLabel{display:block;font-size:13px;font-weight:600;margin:0 0 6px}
+.rvForm fieldset{border:0;padding:0;margin:16px 0 0}
+.rvForm legend{padding:0}
+.rvPhases{display:flex;gap:5px;flex-wrap:wrap}
+.rvPhases label{flex:1 0 auto;max-width:100%;background:var(--ctrl);padding:9px 6px;border-radius:6px;border:1px solid transparent;text-align:center;overflow-wrap:anywhere;cursor:pointer;font-size:13px}
+.rvPhases input{position:absolute;width:1px;height:1px;opacity:0}
+.rvPhases label:has(:checked){background:#39363a;color:var(--gold);border-color:#c0ae7c;font-weight:650}
+.rvPhases label:has(:focus-visible){outline:2px solid var(--gold);outline-offset:2px}
+#rvSamples{margin:8px 0 13px;color:var(--mute);font-size:13px;overflow-wrap:anywhere}
+.rvMore{border-top:1px solid #343854;font-size:13px}
+.rvMore>summary,.rStageField>summary{padding:11px 0;overflow-wrap:anywhere}
+.rvMore>summary span,.rStageField>summary span{color:var(--mute);margin-left:8px}
+.rvMore[open]>summary{color:var(--gold)}
+.rvMore[open] .f:first-of-type{margin-top:0}
+.rvMore[open]{padding-bottom:6px}
+#rContent .rKeep{display:flex;align-items:center;gap:6px;margin:10px 0 0}
+#rvPlaceInfo{margin-top:12px}
+#rvPlaceNote{overflow-wrap:anywhere}
+#rvStart.btn{width:100%;min-height:42px;font-size:15px;margin:5px 0 14px}
+#rContent .rStageField{padding:0 10px}
+.rStageField textarea{margin-bottom:6px}
+.rStageField .rLine{margin-top:0}
+#rContent .rvSaveBar{position:sticky;bottom:-13px;background:var(--panel);padding:10px 0;margin:0}
+#rContent .rvSaveBar .pri{margin-left:auto}
 #rvStages textarea,#rvPoses{field-sizing:content;min-height:4.6em;resize:vertical}
 #rPreview,#rBlocks,#rDisplay{flex:1}
 .rWho,.rBlockTop,.rSub,.rStrip,.rCellHead{display:flex;align-items:center;gap:5px}
@@ -2535,75 +2559,128 @@ const rollUI = (()=>{
     const choices=changed.length?changed:poolNow;
     return choices[Math.floor(Math.random()*choices.length)];
   }
+  const poseNames=new Map([
+    ['sitting on chair','坐在椅子上'],['sitting on chair, leaning forward','坐着前倾'],
+    ['sitting on chair, leaning back','靠着椅背'],['sitting, leaning forward','坐着前倾'],['sitting, crossed legs','坐着翘腿']
+  ]);
+  const poseLabel=tags=>poseNames.get(tags)||tags;
+  const sampleNames=new Map([
+    ['holding menu, reading menu','看菜单'],['pointing at menu','指着菜单'],['turning a page, holding menu','翻菜单'],
+    ['holding teacup, drinking tea','端杯喝茶'],['stirring tea, holding teaspoon','搅拌茶水'],['resting chin on hand','托腮'],
+    ['holding fork, eating pasta','吃意面'],['holding spoon, eating soup','喝汤'],['holding dessert fork, eating cake','吃蛋糕'],
+    ['checking bill, holding receipt','看账单'],['holding book, reading','看书'],['turning page, open book','翻书'],
+    ['holding pen, writing in notebook','做笔记'],['highlighting text, holding highlighter','划重点'],
+    ['resting head on folded arms','趴桌休息'],['rubbing eyes','揉眼睛'],['stretching, arms up','伸懒腰']
+  ]);
+  const actorLabel=who=>'角色 '+scopes().indexOf(who);
+  const sceneButton=random=>random?'抽姿势和动作':'抽动作';
   function sceneCard(){
     const c=cfg.scene;
-    if(!c)return '<div class="rLine rSceneStart">'+btn('scenes','场景联动')+'<span class="rHint">固定场景，连续抽动作</span></div>';
+    if(!c)return '<div class="rLine rSceneStart">'+btn('scenes','场景联动')+'<span class="rHint">固定场景，连续换动作</span></div>';
     const d=sceneBy(c.id);
     return `<div class="rBlock rScene">
-      <div class="rStrip"><strong>${esc(d.name)} · ${heading(scope(c.actor))}</strong>${btn('scenes','设置')}${btn('exitScene','退出','','ghost')}</div>
-      <div class="rLine"><select aria-label="联动阶段" id="rSceneStage">${stageOptions(d,c.stage)}</select>${btn('editScene','编辑动作',d.id)}</div>
-      <div class="rHint">本地 · 只抽${c.random?'姿势和动作':'动作'}，保留其余内容</div>
+      <div class="rStrip"><strong>${esc(d.name)}${scopes().length>2?' · '+actorLabel(scope(c.actor)):''}</strong>${btn('scenes','设置')}${btn('exitScene','退出','','ghost','title="保留当前词，恢复普通 Roll"')}</div>
+      <div class="rLine"><label class="rHint" for="rSceneStage">阶段</label><select id="rSceneStage" title="切换阶段立即抽取">${stageOptions(d,c.stage)}</select></div>
     </div>`;
   }
-  const stageOptions=(d,current)=>option('','自由抽 · '+sceneActions(d,'').length+' 条',!current)+d.stages.map(x=>option(x.name,x.name+' · '+x.actions.length+' 条',x.name===current)).join('');
+  const stageOptions=(d,current)=>option('','自由抽 · '+sceneActions(d,'').length+' 个动作',!current)+d.stages.map(x=>option(x.name,x.name+' · '+x.actions.length+' 个动作',x.name===current)).join('');
   const hasFixedPose=who=>fixedTags(who).some(t=>/^(sitting|standing|lying|kneeling|walking|running|squatting|jumping)\b/.test(norm(t)));
-  function setupScene(id=cfg.scene?.id,actor=cfg.scene?.actor){
+  const chosenStage=()=>$('#rvStage')?.value??$('#rvPhases input:checked')?.value??'';
+  function phasePicker(d,stage){
+    if(d.stages.length>5||d.stages.some(x=>x.name.length>6))
+      return `<label class="rvLabel" for="rvStage">阶段</label><select id="rvStage">${stageOptions(d,stage)}</select>`;
+    return `<legend class="rvLabel">阶段</legend><div class="rvPhases">${['',...d.stages.map(x=>x.name)].map(name=>
+      `<label><input type="radio" name="scenePhase" value="${esc(name)}" ${stage===name?'checked':''}>${esc(name||'自由抽')}</label>`).join('')}</div>`;
+  }
+  function setupScene(id=cfg.scene?.id,actor=cfg.scene?.actor,selection){
     const d=sceneBy(id)||sceneList()[0],c=cfg.scene,who=scope(actor)||scopes()[1];
     if(!who)throw Error('请先添加一个角色。');
     const pose=sceneSlot(who,'动作','姿势'),place=sceneSlot(scopes()[0],'场景','地点'),hand=sceneSlot(who,'动作','手部');
     const current=c?.id===d.id&&c.actor===who.id;
     const ownPose=protectedSlot(pose)||!pose||hasFixedPose(who);
-    const ownPlace=protectedSlot(place)||!place;
-    const poseMode=ownPose?'own':current?c.random?'random':c.keepPose?'own':String(Math.max(0,d.poses.findIndex(x=>same(split(x),pose.tags)))):'0';
-    modal('场景联动',`<div class="rLine"><select id="rvScene" aria-label="选择场景">${sceneList().map(x=>option(x.id,x.name,x===d)).join('')}</select>
-      ${btn('editScene','编辑动作',d.id)}${btn('editScene','＋ 新场景')}</div>
-      <div class="rEntry">${esc(d.place||'沿用当前地点')}
-      <label class="rHint rKeep"><input id="rvKeepPlace" type="checkbox" ${ownPlace||!d.place||current&&c.keepPlace?'checked':''} ${ownPlace||!d.place?'disabled':''}> 保留当前地点${ownPlace?'（已锁定或没有地点槽）':''}</label></div>
-      <label class="f" for="rvActor">参与联动的角色</label>
-      <select id="rvActor">${scopes().slice(1).map(p=>option(p.id,heading(p),p===who)).join('')}</select>
-      <label class="f" for="rvPose">姿势 · 可固定一种，或随动作一起抽</label>
-      <select id="rvPose" ${ownPose?'disabled':''}>${d.poses.map((x,i)=>option(i,'固定 · '+x,poseMode===String(i))).join('')}
-        ${option('random','在这个场景内随机姿势',poseMode==='random')}${option('own','沿用当前姿势',poseMode==='own')}</select>
-      ${ownPose?'<div class="rHint">已有固定姿势、锁定词或没有姿势槽，沿用当前设置。</div>':''}
-      <label class="f" for="rvStage">阶段 · 不会自动跳到下一段</label>
-      <select id="rvStage">${stageOptions(d,current?c.stage:'')}</select>
-      <div id="rvSamples" class="rEntry rHint"></div>
-      <p class="rGuide">用「动作 / 手部」抽一组完整动作。首次应用会更新未保留的地点和姿势。之后主按钮只在本地重抽联动项，其他内容不变，可撤销。退出后保留当前词，恢复普通 Roll。</p>
-      ${!hand?'<p class="rWarn">请给这个角色添加「动作 / 手部」子分类。</p>':locked(parent(hand.id),hand)?'<p class="rWarn">请先解锁这个角色的「动作 / 手部」。</p>':''}
-      <div class="rLine">${btn('applyScene','应用并 Roll','','pri')}${c?btn('exitScene','退出联动'):''}</div>
-      <div class="rLine">${btn('sceneGuide','场景导入说明')}${btn('exportScenes','导出场景库')}</div>`);
-    $('#rvScene').onchange=e=>setupScene(e.target.value,who.id);
-    $('#rvActor').onchange=e=>{
-      const phase=$('#rvStage').value,keep=$('#rvKeepPlace').checked;
-      setupScene(d.id,e.target.value);
-      $('#rvStage').value=phase;$('#rvStage').onchange();$('#rvKeepPlace').checked=keep;
-    };
-    const stage=$('#rvStage');
-    stage.onchange=()=>{
-      const samples=stage.value?sceneActions(d,stage.value).slice(0,3):d.stages.slice(0,4).map(x=>x.actions[0]);
-      $('#rvSamples').textContent=distinct(samples).join('　/　');
-    };
-    stage.onchange();
+    const ownPlace=protectedSlot(place)||!place||!d.place;
+    const poseMode=ownPose?'own':selection?.pose??(current?c.random?'random':c.keepPose?'own':String(Math.max(0,d.poses.findIndex(x=>same(split(x),pose.tags)))):'0');
+    const keep=ownPlace||(selection?.keep??(current&&c.keepPlace));
+    const stage=selection?.stage??(current?c.stage:'');
+    const issue=!hand?'请先给这个角色添加「动作 / 手部」。':locked(parent(hand.id),hand)?'请先解锁这个角色的「动作 / 手部」。':'';
+    modal('场景联动',`<div class="rvForm">
+      <label class="rvLabel" for="rvScene">场景</label>
+      <select id="rvScene">${sceneList().map(x=>option(x.id,x.name,x===d)).join('')}</select>
+      <fieldset id="rvPhases">${phasePicker(d,d.stages.some(x=>x.name===stage)?stage:'')}</fieldset>
+      <div id="rvSamples" aria-live="polite"></div>
+      <details class="rvMore" id="rvMore" ${selection?.open||issue?'open':''}>
+        <summary>角色与姿势<span id="rvPoseSummary"></span></summary>
+        <label class="f" for="rvActor">换谁的动作</label>
+        <select id="rvActor">${scopes().slice(1).map(p=>option(p.id,actorLabel(p),p===who)).join('')}</select>
+        <label class="f" for="rvPose">姿势</label>
+        <select id="rvPose" ${ownPose?'disabled':''}>${d.poses.map((x,i)=>option(i,'固定 · '+poseLabel(x),poseMode===String(i))).join('')}
+          ${option('random','每次一起换姿势',poseMode==='random')}${option('own','沿用当前姿势',poseMode==='own')}</select>
+        ${ownPose?'<div class="rHint">已有固定姿势、锁定词或没有姿势槽，沿用当前设置。</div>':''}
+        <label class="rKeep"><input id="rvKeepPlace" type="checkbox" ${keep?'checked':''} ${ownPlace?'disabled':''}> 保留当前地点${ownPlace?'（已锁定或无替换地点）':''}</label>
+        <div class="rHint" id="rvPlaceNote"></div>
+      </details>
+      ${issue?'<p class="rWarn">'+issue+'</p>':''}
+      <button class="btn pri" data-r="applyScene" id="rvStart" ${issue?'disabled':''}></button>
+      <details class="rvMore"><summary>管理场景库</summary>
+        <div class="rLine">${btn('editScene','编辑动作',d.id)}${btn('editScene','＋ 新场景')}</div>
+        <div class="rLine">${btn('sceneGuide','场景导入说明')}${btn('exportScenes','导出场景库')}</div>
+      </details>
+    </div>`);
+    $('#rvScene').onchange=e=>setupScene(e.target.value,who.id,{open:$('#rvMore').open});
+    $('#rvActor').onchange=e=>setupScene(d.id,e.target.value,{stage:chosenStage(),keep:$('#rvKeepPlace').checked,open:true});
+    function explain(){
+      const random=$('#rvPose').value==='random',keep=$('#rvKeepPlace').checked;
+      const label=random?'随机姿势':$('#rvPose').value==='own'?'当前姿势':poseLabel(d.poses[+$('#rvPose').value]);
+      $('#rvPoseSummary').textContent=[actorLabel(who),label,keep?'保留地点':''].filter(Boolean).join(' · ');
+      $('#rvPlaceNote').textContent=keep?'地点保持不变。':'将使用 '+d.place;
+      $('#rvStart').textContent=sceneButton(random)+' · '+(cfg.multi?cfg.count:1)+' 套';
+    }
+    function previewActions(){
+      const stage=chosenStage(),actions=sceneActions(d,stage);
+      const list=stage?actions:[...d.stages.map((x,i)=>x.actions[i%x.actions.length]),...actions];
+      const sample=distinct(list).slice(0,3).map(x=>sampleNames.get(x)||x);
+      const summary=sample.join('、');
+      $('#rvSamples').textContent=actions.length+' 个动作 · '+(summary.length>52?summary.slice(0,52)+'…':summary);
+    }
+    $('#rvPhases').onchange=previewActions;
+    $('#rvPose').onchange=$('#rvKeepPlace').onchange=explain;
+    previewActions();explain();
   }
-  function stageField(stage){
-    return `<div class="rEntry rStageField">
+  function stageField(stage,open=false){
+    return `<details class="rEntry rStageField" ${open?'open':''}>
+      <summary>${esc(stage.name||'新阶段')}<span>${stage.actions.length} 个动作</span></summary>
       <div class="rLine"><input aria-label="阶段名称" type="text" maxlength="32" value="${esc(stage.name)}" placeholder="阶段名，如用餐">${btn('dropStage','移除','','ghost')}</div>
-      <textarea rows="4" aria-label="阶段动作" spellcheck="false" placeholder="每行一个动作，可包含多个标签&#10;holding teacup, drinking tea">${esc(stage.actions.join('\n'))}</textarea></div>`;
+      <textarea rows="4" aria-label="阶段动作" spellcheck="false" placeholder="每行一个动作，如&#10;holding teacup, drinking tea">${esc(stage.actions.join('\n'))}</textarea></details>`;
   }
   function editScene(id){
     const actor=$('#rvActor')?.value||cfg.scene?.actor;
     const d=sceneBy(id)||{name:'',place:'',poses:[],stages:[{name:'日常',actions:[]}]};
+    const phase=$('#rvPhases')?chosenStage():cfg.scene?.stage;
+    const active=Math.max(0,d.stages.findIndex(x=>x.name===phase));
+    const keepSelection=id&&$('#rvPhases')?{stage:phase,pose:$('#rvPose').value,keep:$('#rvKeepPlace').checked}:null;
     modal(id?'编辑场景与动作':'新建场景',`<label class="f" for="rvSceneName">场景名</label>
       <input id="rvSceneName" type="text" maxlength="40" placeholder="例如 海边野餐" value="${esc(d.name)}">
+      <details class="rvMore" id="rvPlaceInfo" ${id?'':'open'}>
+      <summary>地点与姿势</summary>
       <label class="f" for="rvPlace">地点提示词 · 留空沿用当前地点</label>
       <input id="rvPlace" type="text" maxlength="600" placeholder="beach, picnic blanket" value="${esc(d.place)}">
-      <label class="f" for="rvPoses">姿势 · 每行一种，第一行为默认固定姿势</label>
-      <textarea rows="3" id="rvPoses" spellcheck="false" placeholder="sitting on blanket">${esc(d.poses.join('\n'))}</textarea>
-      <p class="rGuide">每个阶段内一行抽一整组动作，英文逗号连接动作和道具。自由抽合并全部阶段并去重。只需要自由抽时，保留一个阶段即可。</p>
-      <div id="rvStages">${d.stages.map(stageField).join('')}</div>
-      <div class="rLine">${btn('newStage','＋ 阶段')}${btn('saveScene','保存场景',id,'pri')}${btn('scenes','返回',id)}</div>
-      <p class="rHint">场景库保存在此浏览器，供各方案共用。保存后可选择阶段并应用。</p>`);
-    $('#rvStages').dataset.actor=actor||'';
+      <label class="f" for="rvPoses">姿势 · 每行一种，默认用第一行</label>
+      <textarea rows="2" id="rvPoses" spellcheck="false" placeholder="sitting on blanket">${esc(d.poses.join('\n'))}</textarea>
+      </details>
+      <div class="rStrip"><strong>分阶段编辑动作</strong>${btn('newStage','＋ 阶段')}</div>
+      <div class="rHint">每行一个动作，搭配的道具写在同一行。自由抽会合并所有阶段。</div>
+      <div id="rvStages">${d.stages.map((x,i)=>stageField(x,i===active)).join('')}</div>
+      <div class="rLine rvSaveBar">${btn('scenes','返回',id)}${btn('saveScene','保存场景',id,'pri')}</div>`);
+    const stages=$('#rvStages');
+    stages.dataset.actor=actor||'';
+    stages.selection=keepSelection;
+    stages.oninput=e=>{
+      const field=e.target.closest('.rStageField');
+      if(!field)return;
+      const name=field.querySelector('input').value.trim()||'新阶段';
+      const n=field.querySelector('textarea').value.split(/\r?\n/).filter(v=>v.trim()).length;
+      field.querySelector('summary').innerHTML=esc(name)+'<span>'+n+' 个动作</span>';
+    };
   }
   function saveScene(id){
     const name=$('#rvSceneName').value.trim(),place=$('#rvPlace').value.trim();
@@ -2612,12 +2689,14 @@ const rollUI = (()=>{
       name:node.querySelector('input').value.trim(),actions:lines(node.querySelector('textarea'))
     }));
     if(!name||sceneList().some(d=>d.id!==id&&d.name===name))throw Error('请填写不重复的场景名。');
-    if(!poses.length)throw Error('请至少填写一种姿势。');
+    if(!poses.length){$('#rvPlaceInfo').open=true;$('#rvPoses').focus();throw Error('请至少填写一种姿势。');}
     if(!stages.length||stages.some(x=>!x.name||!x.actions.length)||new Set(stages.map(x=>x.name)).size!==stages.length)throw Error('请检查各阶段名称是否非空且唯一，每个阶段至少要有一个动作。');
     if([...poses,...stages.flatMap(x=>x.actions)].some(text=>!split(text).length||text.length>600))throw Error('每行需要有效的提示词，最多 600 字。');
     const d={id:id||uid(),name,place,poses,stages};
     sceneBooks=sceneBooks.filter(x=>x.id!==id).concat(d);
-    saveWords();side();setupScene(d.id,$('#rvStages').dataset.actor);
+    const selection=$('#rvStages').selection;
+    if(selection&&Number(selection.pose)>=poses.length)selection.pose='0';
+    saveWords();side();setupScene(d.id,$('#rvStages').dataset.actor,selection);
   }
   function sceneChange(c,prepare){
     if(computing)throw Error('请等上次搭配完成再切换场景。');
@@ -2641,7 +2720,7 @@ const rollUI = (()=>{
     const place=sceneSlot(scopes()[0],'场景','地点'),pose=sceneSlot(p,'动作','姿势'),hand=sceneSlot(p,'动作','手部');
     if(!hand)throw Error('需要当前角色的「动作 / 手部」子分类。');
     const mode=$('#rvPose').value,keepPlace=$('#rvKeepPlace').checked,keepPose=mode==='own';
-    const c={id:d.id,actor:p.id,stage:$('#rvStage').value,keepPose,keepPlace,random:mode==='random',
+    const c={id:d.id,actor:p.id,stage:chosenStage(),keepPose,keepPlace,random:mode==='random',
       place:place?.id,pose:pose?.id,action:hand.id};
     sceneChange(c,()=>{
       hand.on=true;
@@ -3019,13 +3098,13 @@ const rollUI = (()=>{
     el('Mode').disabled=!!cfg.scene;
     document.body.classList.toggle('localRoll',mode==='local');
     $('#openApi').title=mode==='local'?'本地 Roll 无需 API，仅使用 AI 功能时需要设置':'配置文本模型和密钥';
-    el('Again').textContent=(cfg.scene?'再抽联动':mode==='smart'?'AI 再搭配':'再 Roll')+' · '+(cfg.multi?cfg.count:1)+' 套';
+    el('Again').textContent=(cfg.scene?'再'+sceneButton(cfg.scene.random):mode==='smart'?'AI 再搭配':'再 Roll')+' · '+(cfg.multi?cfg.count:1)+' 套';
     el('AgainUndo').disabled=!past.length;
     el('Margin').hidden=mode==='local';
     el('Margin').innerHTML=mode==='expand'?'本地抽取，需要新词时 '+btn('expandPicker','AI 扩充词库'):'每次 Roll 将通过文本 API 发送含固定词的提示词，可能收费。';
     el('Count').value=cfg.multi?String(cfg.count):'1';
     el('Undo').disabled=!past.length;el('Redo').disabled=!future.length;
-    el('Run').innerHTML=icon('dice')+'　'+(cfg.scene?'联动 ROLL':mode==='smart'?'AI 搭配':'ROLL')+'　·　'+(cfg.multi?cfg.count:1)+' 套';
+    el('Run').innerHTML=icon('dice')+'　'+(cfg.scene?sceneButton(cfg.scene.random):mode==='smart'?'AI 搭配':'ROLL')+'　·　'+(cfg.multi?cfg.count:1)+' 套';
     if(quick.open)paintQuick();
   }
   function preview(){
@@ -3266,7 +3345,7 @@ ${JSON.stringify(sceneSample,null,2).replace(/^/gm,'    ')}
 
 ## 导入与使用
 
-在 Roll → 词库中点「粘贴导入」或「导入文件」，预览后确认。到「场景联动」选择场景、角色、姿势和阶段，点「应用并 Roll」。导入只更新场景库，不替换当前组合或自动生图。可在「场景联动」中导出场景库备份。
+在 Roll → 词库中点「粘贴导入」或「导入文件」，预览后确认。在「场景联动」选场景和阶段，点「抽动作」。需要改角色或坐姿时，展开「角色与姿势」。导入只更新场景库，不替换当前组合或自动生图。备份请点「场景联动 → 管理场景库 → 导出场景库」。
 `;
   }
   function prepareScenes(data){
@@ -3636,11 +3715,11 @@ ${JSON.stringify(sceneSample,null,2).replace(/^/gm,'    ')}
     const b=block(id),s=child(id),p=scope(id),w=wordRows[+id];
     const close=()=>{dlg.close();finish();};
     switch(a){
-      case 'scenes':setupScene(id||undefined);break;
+      case 'scenes':setupScene(id||undefined,$('#rvStages')?.dataset.actor||undefined,$('#rvStages')?.selection);break;
       case 'editScene':editScene(id);break;
       case 'saveScene':saveScene(id);break;
       case 'newStage':
-        $('#rvStages').insertAdjacentHTML('beforeend',stageField({name:'',actions:[]}));
+        $('#rvStages').insertAdjacentHTML('beforeend',stageField({name:'',actions:[]},true));
         $('#rvStages').lastElementChild.querySelector('input').focus();break;
       case 'dropStage':t.closest('.rStageField').remove();break;
       case 'applyScene':applyScene();break;
