@@ -128,11 +128,23 @@ body.ai #goAI{color:var(--gold)}
 #quickImage button:last-child{color:#c1c1ff}
 #shelf{width:min(420px,100%);padding:16px;gap:14px}
 #shelf .sh{padding:4px 0 12px}
+#shelf .sh h2{margin-right:auto}
+#bookManage{color:#ffb1b8}
+#bookManage[aria-pressed=true]{color:var(--gold);border-color:#66617a}
+#bookSelection label{display:flex;align-items:center;gap:8px;font-size:14px;cursor:pointer}
+#shelf input[type=checkbox]{flex:none;margin:0;width:18px;height:18px;accent-color:#c9c5ff;cursor:pointer}
+#bookRemoveSelected:enabled,#dlg.removing #dlgYes{background:#ffadb4;color:#351920;font-weight:700}
+#bookRemoveSelected:enabled:hover,#dlg.removing #dlgYes:hover{background:#ffc3c8}
+#bookRemoveSelected:disabled{color:var(--mute)}
+#bookList label:has(:checked){background:#302d4b;border-color:#aaa4eb}
+#bookList label:focus-within{outline:2px solid var(--gold);outline-offset:-2px}
+#bookList img{flex:none}
+@media(max-width:380px){#shelf{padding:12px;gap:10px}#shelf .btn.sm{padding:0 7px}}
 .bookrow{display:flex;align-items:center;gap:8px;justify-content:space-between;flex-wrap:wrap}
 #shelf small,#book small,#book p,#bookParams,#bookList time{font-size:13px;color:var(--mute);font-weight:400}
 #bookList{overflow:auto;scrollbar-width:thin;flex:1}
-#bookList button{background:transparent;display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:1px solid transparent;border-radius:8px;padding:8px;margin-bottom:5px}
-#bookList button:hover,#bookList [aria-current]{background:var(--ctrl)}
+#bookList :is(button,label){cursor:pointer;background:transparent;display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:1px solid transparent;border-radius:8px;padding:8px;margin-bottom:5px}
+#bookList :is(button,label):hover,#bookList [aria-current]{background:var(--ctrl)}
 #bookList [aria-current]{border-color:#807c69;color:var(--gold)}
 #bookList img{width:62px;height:74px;object-fit:cover;border-radius:5px}
 #bookList b,#bookList time,#imageName,#recentGrid b{display:block;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
@@ -416,6 +428,24 @@ kbd{border:1px solid #444863;background:#282b45;border-radius:4px;padding:1px 5p
   #noteActions #clearTerms{padding:0 2px}
   .termHint{font-size:12px}
 }
+.ownerBlock{--tint:#cbc5ff;margin:18px 0 24px;padding:0 0 0 12px;border-left:3px solid var(--tint)}
+.ownerBlock.second{--tint:#94d9ef}
+.ownerBlock.base{--tint:#a4e2be}
+.ownerBlock.unknown{--tint:#f4cc93}
+.ownerHead{display:flex;align-items:center;justify-content:space-between;gap:6px;background:var(--ctrl);border-radius:7px;padding:6px 8px;flex-wrap:wrap}
+.ownerHead button{color:var(--tint)}
+.foldOwner{border:0;background:transparent;display:flex;align-items:center;gap:8px;font-size:17px;font-weight:700;padding:4px}
+.foldOwner:before{content:"";display:block;border:solid currentColor;border-width:0 2px 2px 0;width:7px;height:7px;transform:translateY(-2px) rotate(45deg)}
+.foldOwner[aria-expanded=false]:before{transform:rotate(-45deg)}
+.ownerHead .copyOwner{border:1px solid var(--tint);font-weight:600}
+.ownerHead .copyOwner:hover{background:var(--tint);color:var(--bg)}
+.ownerTerms .termGroup h3{font-size:15px}
+@media(max-width:540px){
+  .ownerBlock{padding-left:6px;border-left-width:2px}
+  .ownerHead{padding:5px}
+  .foldOwner{font-size:15px}
+  .ownerHead .copyOwner{font-size:12px;padding:0 7px}
+}
 </style>
 </head>
 <body>
@@ -430,8 +460,12 @@ kbd{border:1px solid #444863;background:#282b45;border-radius:4px;padding:1px 5p
   <a class="peer" href="./index.html#roll" target="_blank" id="peerPage" title="打开 Roll 和生图工作台">工作台<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 12 12 4M4 4h8v8"/></svg></a>
 </header>
 <aside id="shelf" class="sheet" aria-label="图片笔记">
-  <div class="sh"><h2>图片笔记</h2><button class="btn sm" data-close>关闭</button></div>
+  <div class="sh"><h2>图片笔记</h2><button class="btn sm" id="bookManage" aria-pressed="false">批量删除</button><button class="btn sm" data-close>关闭</button></div>
   <input type="search" id="bookSearch" placeholder="搜索标题、提示词或备注" aria-label="搜索图文笔记">
+  <div class="bookrow" id="bookSelection" hidden>
+    <label><input type="checkbox" id="bookSelectAll"><span id="bookSelectLabel">全选</span></label>
+    <button class="btn sm" id="bookRemoveSelected" disabled>删除所选（0）</button>
+  </div>
   <div id="bookList"></div>
   <small>只保存在当前浏览器。换设备前请导出备份。</small>
   <div class="bookrow" id="bookBackup"><button class="btn sm" id="bookExport">导出备份</button><button class="btn sm" id="bookImport">导入备份</button></div>
@@ -949,10 +983,16 @@ function buildSystem(p, cats, mode, src){
 - ${p.split ? '可复制 Prompt 拆成 base（Base Prompt）和 characters（每个角色一个 Character Prompt）；分类筛选后某一块没有内容就留空。' : '不拆分 Base / Character，只输出 full。'}
 - ${p.negative ? '如有必要，给出 negative（负面提示词）。' : 'negative 留空字符串。'}
 ${mode === 'convert' && src ? `- 输入的提示词原本是为「${src.name}」写的（格式：${FORMAT_TXT[src.format]}）。请理解原意后，按当前规则的格式重写，不丢失画面信息（仅限所选分类）。\n` : ''}${mode === 'translate' ? '- 只翻译模式：items 的 en 必须是原文里的原词，不改写；prompts 里给出按所选分类筛选后的原文。\n' : ''}${mode === 'extract' ? '- 只提取模式：items 和 prompts 只使用原文里已有的词，不新增、不改写、不加权重。\n' : ''}
+# 角色归属
+- character_count 是实际人物数量。多人时先按原角色编号整理，再分类。已有 Character Prompt 的编号和次序必须沿用。只有图片且未指定编号时，从左至右编号，并在 label 中注明位置或身份。
+- 每个 items 条目用整数 character 标明归属。1 是角色 1，2 是角色 2，依次类推。0 表示公共画面（人数、构图、场景、光线、共用环境或整体互动）。-1 表示归属不明，禁止猜测。只有一个角色时也保留编号。
+- 各角色的身份、外貌、表情、动作、服装、材质、道具分别列项。肤色发色归外貌，身份和名字归角色。不要把两个人的属性合为一行。相同属性同时属于两人时分别列两条。互动的发起与承受动作分别归到对应人物。不要把 UC 中的词当作正向属性。
+- 输出分角色 Prompt 时，characters 按编号保留位置，不得合并、调换或把某人的词放进另一人的 prompt。未选中任何词的角色保留空 prompt。不要把角色编号写入英文词条。只输出所选分类。
 # 输出格式
 只输出一个 JSON 对象，不要 Markdown 代码块，不要任何 JSON 以外的文字。结构：
 {
-  "categories": [ { "name": "分类名", "items": [ { "en": "英文原词或短语", "zh": "中文对照", "note": "功能说明：它实际起什么作用" } ] } ],
+  "character_count": 0,
+  "categories": [ { "name": "分类名", "items": [ { "character": 1, "en": "英文原词或短语", "zh": "中文对照", "note": "功能说明：它实际起什么作用" } ] } ],
   "prompts": { "base": "", "characters": [ { "label": "角色1（可写身份锚点）", "prompt": "" } ], "full": "", "negative": "" },
   "notes": "需要提醒的问题、冲突或被筛掉的重要信息（简短，可为空）",
   "confirm": "重点确认：询问用户最想强调哪些部位或效果（可为空）"
@@ -1007,6 +1047,119 @@ function termRows([title,text,rows]){
     return [first.trim(),second||'',rest.join(' · ')];
   });
 }
+// 角色编号沿用原始输入。优先匹配独立的正向词条，不在 UC 或自然语言句子里做子串匹配。
+function roleNumber(value){
+  const m=String(value??'').match(/^(?:(?:角色|人物|character)\s*#?\s*)?([1-9]\d?|一|二|三|四|五|六)(?!\d)/i);
+  return m?(Number(m[1])||'零一二三四五六'.indexOf(m[1])):0;
+}
+function roleTag(s){
+  return String(s).trim().toLowerCase().replace(/_/g,' ').replace(/\s+/g,' ')
+    .replace(/^-?\d+(?:\.\d+)?::/,'').replace(/::$/,'').trim();
+}
+function roleIndex(){
+  const words=new Map();
+  return {
+    add(id,text){
+      if(!id||!text)return;
+      for(const raw of String(text).split(/[,\n，]/)){
+        const tag=roleTag(raw);
+        if(!tag)continue;
+        if(!words.has(tag))words.set(tag,new Set());
+        words.get(tag).add(id);
+      }
+    },
+    find(tag){return words.get(tag)}
+  };
+}
+function groupByRole(sections,rec){
+  // 新笔记已保存分组。旧笔记从原始输入、角色块和中文说明还原，不需要再请求模型。
+  if(sections.some(s=>s[3]))return sections;
+  const input=rec?.input||sections.find(([name])=>name==='原始输入')?.[1]||'';
+  const r=rec?.result,original=roleIndex(),output=roleIndex();
+  const common=new Set(String(r?.prompts?.base||sections.find(([name])=>name==='Base Prompt')?.[1]||'').split(/[,，\n]/).map(roleTag).filter(Boolean));
+  const people=new Set(),categories=[],other=[];
+  function add(index,id,text){
+    if(id){people.add(id);index.add(id,text)}
+  }
+  let active=0;
+  for(const line of String(input).split(/\r?\n/)){
+    const head=line.match(/^\s*((?:角色|人物|character(?: prompt)?)\s*#?\s*(?:[1-9]\d?|[一二三四五六]))(?:\s*[（(][^）)]*[）)])?\s*(?:[·\-]\s*)?(正向提示词|提示词|UC|负面提示词|negative(?: prompt)?|prompt)?\s*(?:[：:]\s*(.*)|$)/i);
+    if(head){
+      active=/^(UC|负面|negative)/i.test(head[2]||'')?0:roleNumber(head[1].replace(/character prompt/i,'character'));
+      add(original,active,head[3]);
+    }else if(/^\s*(?:base\b|uc\b|negative\b|正向提示词|负面提示词|完整 Prompt|公共画面)/i.test(line))active=0;
+    else if(active)original.add(active,line);
+  }
+  const chars=r?.prompts?.characters;
+  if(Array.isArray(chars))chars.forEach((ch,i)=>add(output,roleNumber(ch?.label)||i+1,ch?.prompt));
+  const cats=(r?.categories||[]).filter(c=>c.items?.length);
+  for(const section of sections){
+    const [name,text]=section,rows=termRows(section);
+    if(!rows?.length){
+      if(!rec&&/^(角色|人物|character)\s*#?\s*[1-9一二三四五六]/i.test(name)&&!/UC|负面|negative/i.test(name))add(output,roleNumber(name),text);
+      other.push(section);continue;
+    }
+    const cat=cats[categories.length];
+    const owners=rows.map(([en,zh,note],i)=>{
+      const tag=roleTag(en),field=cat?.items[i]?.character;
+      if(/^\d+\s*(girls?|boys?|women|men|people|others?)$/.test(tag))return [0];
+      const fromInput=original.find(tag),hint=roleNumber(field);
+      // 旧输入可能把全局镜头、场景写在某个角色段下，位置本身不代表专属。
+      if(!hint&&/^(镜头|构图|场景|环境|光线|光照|背景|氛围|风格|画风|特效)$/.test(name))return [0];
+      // 相同的词可以属于两个角色，模型明确分配时只归入指定的那一个。
+      if(fromInput?.size===1)return [...fromInput];
+      if(hint){people.add(hint);return [hint]}
+      if(field===0||field==='0'||field==='base')return [0];
+      if(field===-1||field==='-1')return [-1];
+      const id=/^(?:角色|人物|character)\s*/i.test(note.trim())?roleNumber(note.trim()):0;
+      if(id&&!/^(?:角色|人物|character)\s*\d+\s*(?:和|及|与|、|\/|and)\s*(?:角色|人物|character)?\s*\d/i.test(note.trim())){
+        people.add(id);return [id];
+      }
+      const match=fromInput||output.find(tag);
+      if(match)return [...match];
+      return [common.has(tag)||/^(?:两人|双人|双方|共同|画面整体)/.test(note)?0:-1];
+    });
+    categories.push({name,rows,owners});
+  }
+  if(!(Number(r?.character_count)>1||people.size>1||[...people].some(id=>id>1)))return sections;
+  const grouped=[];
+  for(const id of [...[...people].sort((a,b)=>a-b),0,-1]){
+    const label=id===0?'公共画面':id===-1?'待确认归属':'角色 '+id;
+    for(const {name,rows,owners} of categories){
+      if(reviewTitle(name))continue;
+      const selected=rows.filter((row,i)=>owners[i].includes(id));
+      if(selected.length)grouped.push([name,termText(selected),selected,label]);
+    }
+  }
+  for(const {name,rows} of categories)if(reviewTitle(name))grouped.push([name,termText(rows),rows]);
+  return [...grouped,...other];
+}
+const termText=rows=>rows.map(cols=>cols.filter(Boolean).join('  ·  ')).join('\n');
+function resultSections(rec){
+  return groupByRole((rec.result?.categories||[]).filter(c=>c.items?.length).map(c=>{
+    const rows=asTerms(c.items);
+    return [String(c.name||'分类'),termText(rows),rows];
+  }),rec);
+}
+function renderSections(sections,inNote){
+  let html='',previous='';
+  sections.forEach((part,i)=>{
+    const [title,text,,label='']=part,rows=inNote&&!entry.analysis?null:termRows(part);
+    if(label!==previous){
+      if(previous)html+='</div></div>';
+      if(label){
+        const theme=label==='公共画面'?'base':label==='待确认归属'?'unknown':label==='角色 2'?'second':'first';
+        html+='<div class="ownerBlock '+theme+'"><div class="ownerHead">'+
+          '<button class="foldOwner" aria-expanded="true">'+esc(label)+'</button>'+
+          '<button class="btn sm copyOwner">复制'+esc(label)+'英文</button></div><div class="ownerTerms">';
+      }
+      previous=label;
+    }
+    if(rows?.length)html+=termGroup(title,rows,inNote?i:undefined);
+    else if(inNote)html+='<section><div class="bookrow"><h2>'+esc(title)+'</h2><button class="btn sm ghost" data-part="'+i+'">复制</button></div><pre>'+esc(text)+'</pre></section>';
+  });
+  return html+(previous?'</div></div>':'');
+}
 const asTerms=items=>items.map(it=>[it.en,it.zh,it.note].map(s=>String(s??'')));
 const copyIcon='<svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 5V4q0-1-1-1H5Q3 3 3 5v10q0 1 1 1h1"/></svg>';
 const reviewTitle=title=>/^(?:问题\s*[\/／、和与]\s*冲突|问题|冲突|注意事项|提醒|建议|issues?|conflicts?)$/i.test(String(title).trim());
@@ -1028,6 +1181,12 @@ function copyTerms(scope,checkedOnly=false){
   if(terms.length)copy(terms.join(', '));
 }
 function useTermButton(target){
+  const fold=target.closest('.foldOwner');
+  if(fold){
+    const body=fold.closest('.ownerBlock').querySelector('.ownerTerms');
+    body.hidden=!body.hidden;fold.setAttribute('aria-expanded',String(!body.hidden));return true;
+  }
+  if(target.closest('.copyOwner')){copyTerms(target.closest('.ownerBlock'));return true}
   const word=target.closest('.copyWord');
   if(word){copy(word.querySelector('span').textContent);return true}
   if(target.closest('.copyGroup')){copyTerms(target.closest('.termGroup'));return true}
@@ -1074,9 +1233,7 @@ function showResult(rec,photo=localThumb(rec)){
     if(r.categories?.some(c=>!reviewTitle(c.name)&&c.items?.some(it=>it.en))){
       h+='<div class="termBar"><span class="termHint">点击英文复制单条</span><button id="resultTerms" class="btn sm">复制全部英文</button></div>';
     }
-    for(const c of (r.categories || [])){
-      if(c.items?.length)h+=termGroup(c.name,asTerms(c.items));
-    }
+    h+=renderSections(resultSections(rec),false);
     const pr = r.prompts || {};
     const blocks = [];
     if(pr.base) blocks.push(['Base Prompt', pr.base]);
@@ -1344,7 +1501,7 @@ function setMethod(next){
 function bookRoute(){
   const hash=location.hash;
   bookTab(hash!=='#analysis');
-  if(hash==='#notes')openSheet('#shelf');
+  if(hash==='#notes')openNotebook();
   else if(hash!=='#analysis')setMethod(hash==='#wd14'?'wd14':'nai');
   if(!book.hidden)book.scrollTop=0;
   if(matchMedia('(max-width:860px)').matches)window.scrollTo(0,0);
@@ -1359,7 +1516,7 @@ window.addEventListener('hashchange',bookRoute);
 for(const b of document.querySelectorAll('[data-method]'))b.onclick=()=>goMethod(b.dataset.method);
 $('#tryWD').onclick=()=>goMethod('wd14');
 $('#closePhoto').onclick=()=>changeNote(()=>showNote(null));
-$('#openNotes').onclick=$('#allNotes').onclick=()=>{openSheet('#shelf');reloadNotes().catch(storageError)};
+$('#openNotes').onclick=$('#allNotes').onclick=openNotebook;
 $('#samplePhoto').onclick=()=>changeNote(async()=>{
   const img=new Image();img.src='./gallery.jpg';await img.decode();
   const cv=document.createElement('canvas');
@@ -1538,7 +1695,7 @@ function parts(x,view=method){
     ['角色 '+(i+1)+' · 正向提示词',ch.prompt],['角色 '+(i+1)+' · UC',ch.negative]
   ])].filter(a=>a[1]);
 }
-const combined=(x,view)=>parts(x,view).map(([k,v])=>k+'\n'+v).join('\n\n');
+const combined=(x,view)=>parts(x,view).map(([k,v,,owner])=>(owner?owner+' · ':'')+k+'\n'+v).join('\n\n');
 const cover=x=>x.thumb?'<img src="'+x.thumb+'" alt="">':'<span aria-hidden="true" class="aiCover">✦ AI</span>';
 const source=x=>x.analysis?'AI 分析':[x.original?(x.original.example?'示例':x.original.description?'图片描述':'原图元数据'):'',x.guess?'WD14':x.manual?'手动标签':''].filter(Boolean).join(' + ')||'仅图片';
 function shelf(){
@@ -1548,10 +1705,48 @@ function shelf(){
   const found=notes.filter(x=>!query||[x.title,x.memo,combined(x,'nai'),x.analysis?'':combined(x,'wd14'),...x.params].join('\n').toLowerCase().includes(query));
   $('#recentNotes').hidden=!notes.length;
   $('#recentGrid').innerHTML=notes.slice(0,6).map(x=>`<button data-note="${esc(x.id)}">${cover(x)}<b>${esc(x.title)}</b></button>`).join('');
-  $('#bookList').innerHTML=found.map(x=>`<button data-note="${esc(x.id)}" ${entry?.id===x.id?'aria-current="true"':''}>
-    ${cover(x)}<span><b>${esc(x.title)}</b><time>${source(x)} · ${new Date(x.ts).toLocaleDateString()}</time></span></button>`).join('')||
+  const selecting=!$('#bookSelection').hidden;
+  $('#bookManage').disabled=!notes.length&&!selecting;
+  // 每次搜索都重建可选列表，已隐藏的笔记不会留在删除范围内。
+  $('#bookList').innerHTML=found.map(x=>{
+    const content=cover(x)+'<span><b>'+esc(x.title)+'</b><time>'+source(x)+' · '+new Date(x.ts).toLocaleDateString()+'</time></span>';
+    if(selecting)return '<label><input type="checkbox" value="'+esc(x.id)+'">'+content+'</label>';
+    return '<button data-note="'+esc(x.id)+'"'+(entry?.id===x.id?' aria-current="true"':'')+'>'+content+'</button>';
+  }).join('')||
     '<p>'+(query?'没有匹配的笔记':'保存后，图片和标题会出现在这里。')+'</p>';
+  if(selecting)updateNoteSelection();
 }
+function openNotebook(){
+  setNoteSelection(false);
+  openSheet('#shelf');
+  reloadNotes().catch(storageError);
+}
+function setNoteSelection(on){
+  $('#bookSelection').hidden=!on;
+  $('#bookManage').textContent=on?'取消选择':'批量删除';
+  $('#bookManage').setAttribute('aria-pressed',String(on));
+  shelf();
+}
+function updateNoteSelection(){
+  const list=$('#bookList'),all=$('#bookSelectAll'),remove=$('#bookRemoveSelected');
+  const total=list.querySelectorAll('input').length,n=list.querySelectorAll('input:checked').length;
+  all.disabled=!total;
+  all.checked=total>0&&n===total;
+  all.indeterminate=n>0&&n<total;
+  $('#bookSelectLabel').textContent=($('#bookSearch').value.trim()?'全选结果':'全选')+'（'+total+'）';
+  remove.disabled=!n;
+  remove.textContent='删除所选（'+n+'）';
+}
+$('#bookManage').onclick=()=>setNoteSelection($('#bookSelection').hidden);
+$('#bookList').onchange=updateNoteSelection;
+$('#bookSelectAll').onchange=e=>{
+  for(const box of $('#bookList').querySelectorAll('input'))box.checked=e.target.checked;
+  updateNoteSelection();
+};
+$('#bookRemoveSelected').onclick=()=>{
+  const ids=new Set(Array.from($('#bookList').querySelectorAll('input:checked'),box=>box.value));
+  removeNotes(notes.filter(x=>ids.has(x.id)));
+};
 async function reloadNotes(){
   notes=(await records('readonly',s=>s.getAll())).sort((a,b)=>b.ts-a.ts);
   shelf();
@@ -1571,11 +1766,7 @@ function renderParts(){
   $('#noteHint').textContent=ai?'本次输入和分析结果保存在本机。':'原词、识别标签和预览图一起保存在本机。';
   $('#bookGuess').hidden=$('#manualRow').hidden=!wd;
   $('#wdContext').textContent=p?'已保留这张图的'+(p.example?'示例词':'原词')+'。识别标签会单独保存。':'未读到原提示词，可根据画面识别标签。';
-  $('#bookText').innerHTML=list.map((part,i)=>{
-    const [title,text]=part,rows=ai?termRows(part):null;
-    if(rows?.length)return termGroup(title,rows,i);
-    return '<section><div class="bookrow"><h2>'+esc(title)+'</h2><button class="btn sm ghost" data-part="'+i+'">复制</button></div><pre>'+esc(text)+'</pre></section>';
-  }).join('');
+  $('#bookText').innerHTML=renderSections(list,true);
   $('#copyTerms').hidden=$('#noteActions small').hidden=!$('#bookText .copyWord');
   $('#bookCopy').textContent=ai?'复制整篇':'复制全部';
   syncSelection();
@@ -1583,6 +1774,7 @@ function renderParts(){
   $('#tryWD').textContent=entry.guess?'查看 WD14 结果 →':'用 WD14 识别这张图 →';
 }
 function showNote(x,fresh=false,file=null){
+  if(x?.analysis)x.analysis=groupByRole(x.analysis);
   entry=x;lastPhoto=file;report('');shelf();
   book.classList.toggle('hasImage',!!x);
   book.classList.toggle('aiNote',!!x?.analysis);
@@ -1682,19 +1874,13 @@ function updateNoteAction(){
   button.title=saved?'打开这条分析笔记':'将本次输入和分析结果另存为本机笔记';
 }
 function analysisSections(rec){
-  const r=rec.result,sections=[];
-  for(const c of r?.categories||[]){
-    if(!c.items?.length)continue;
-    const terms=asTerms(c.items);
-    const rows=terms.map(cols=>cols.filter(Boolean).join('  ·  '));
-    sections.push([String(c.name||'分类'),rows.join('\n'),terms]);
-  }
+  const r=rec.result,sections=resultSections(rec);
   for(const [label,text] of rec._blocks||[])sections.push([String(label),String(text)]);
   if(r?.notes)sections.push(['提醒',String(r.notes)]);
   if(r?.confirm)sections.push(['待确认',String(r.confirm)]);
   if(!sections.length&&rec.raw)sections.push(['原始返回',String(rec.raw)]);
   if(rec.input)sections.push(['原始输入',String(rec.input)]);
-  return sections.map(([title,text,rows])=>[title,text,rows??null]);
+  return sections.map(([title,text,rows,owner])=>owner?[title,text,rows,owner]:[title,text,rows??null]);
 }
 async function saveAnalysis(rec,photo){
   const id=analysisId(rec);
@@ -1739,14 +1925,53 @@ $('#bookSave').onclick=async()=>{
     markDirty(false);report('');toast('笔记已保存');
   }catch{storageError()}finally{lockBook(false)}
 };
-$('#bookDelete').onclick=async()=>{
-  if(!await ask('删除这条笔记和配图？删除后无法撤销。'))return;
+$('#bookDelete').onclick=()=>removeNotes([entry]);
+async function removeNotes(targets){
+  if(!targets.length||loading||$('#dlg').classList.contains('open'))return;
+  if(tagJob)return toast('请先完成 WD14 识别');
+  const ids=new Set(targets.map(x=>x.id)),currentSelected=ids.has(entry?.id);
+  const scope=targets.length===1?'「'+targets[0].title+'」这 1 条':'选中的 '+targets.length+' 条';
+  const warning=dirty&&currentSelected?'当前笔记中未保存的修改也会丢失。':'';
+  const yes=$('#dlgYes');
+  const confirmation=ask('确定删除'+scope+'笔记及其配图吗？'+warning+'删除后无法撤销。');
+  $('#dlg').classList.add('removing');
+  yes.textContent='确认删除';
+  $('#dlgNo').focus();
+  const confirmed=await confirmation;
+  $('#dlg').classList.remove('removing');
+  yes.textContent='确定';
+  if(!confirmed)return;
   lockBook(true);
+  let changed=false;
   try{
-    await records('readwrite',(s,pics)=>{s.delete(entry.id);pics.delete(entry.id)});
-    await reloadNotes();showNote(null);
-  }catch{storageError()}finally{lockBook(false)}
-};
+    // 在同一事务里核对版本并删除，防止误删其他标签页刚刚修改的笔记。
+    await records('readwrite',(s,pics)=>{
+      for(const {id,version} of targets){
+        const q=s.get(id);
+        q.onsuccess=()=>{
+          if(!q.result||q.result.version!==version){
+            changed=true;s.transaction.abort();return;
+          }
+          s.delete(id);pics.delete(id);
+        };
+      }
+    });
+    notes=notes.filter(x=>!ids.has(x.id));
+    if(currentSelected)showNote(null);
+    setNoteSelection(false);
+    if(saved.some(x=>ids.has(x.id))){
+      for(let i=saved.length-1;i>=0;i--)if(ids.has(saved[i].id))saved.splice(i,1);
+      batchList();
+      if(!batchSize())expandBatch(false);
+    }
+    toast('已删除 '+targets.length+' 条笔记');
+  }catch{
+    if(changed){
+      await reloadNotes().catch(storageError);
+      toast('所选笔记已在其他页面变更，本次未删除，请重新选择。');
+    }else storageError();
+  }finally{lockBook(false)}
+}
 $('#bookText').onclick=e=>{if(useTermButton(e.target))return;const b=e.target.closest('[data-part]');if(b)copy(parts(entry)[+b.dataset.part][1])};
 $('#bookCopy').onclick=()=>copy(combined(entry));
 $('#bookAnalyze').onclick=async()=>{
@@ -1965,9 +2190,10 @@ $('#bookExport').onclick=async()=>{
 function verifiedNote(x){
   function str(v){if(typeof v!=='string')throw Error();return v}
   function pic(v){if(!/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(str(v)))throw Error();return v}
-  const analysis=x.analysis?.map(([title,text,rows])=>{
+  const analysis=x.analysis?.map(([title,text,rows,owner])=>{
     const part=[str(title),str(text)];
     if(rows!==undefined)part.push(rows===null?null:rows.map(([en,zh,note])=>[str(en),str(zh),str(note)]));
+    if(owner!==undefined&&rows)part.push(str(owner));
     return part;
   });
   if(analysis&&!analysis.length)throw Error();
